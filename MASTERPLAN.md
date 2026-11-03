@@ -43,7 +43,7 @@ Deployment & Storage: Cloud hosting (Render / Vercel for backend & frontend, Sup
   +-----------------------------------------------------------------------+
 2. Core Functional Modules & Requirements
 Module 1: Authentication & Identity Verification
-CCS Email Validation: Restrict registration strictly to @ccs email addresses.
+CCS Email Validation: Restrict registration strictly to CCS email addresses, verified through a list of allowed @adnu.edu.ph email addresses.
 Verification Sources:
 Primary: Official CCS Management Student List.
 Secondary / Fallback: Harvested list from gclass [Students] DCS and InfoDept SY 2025-2026.

@@ -2,11 +2,13 @@ require('dotenv').config();
 
 const express = require('express');
 const pool = require('./config/db');
+const authRoutes = require('./routes/auth');
 
 const app = express();
 
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
+app.use('/api/auth', authRoutes);
 
 app.get('/health', async (_request, response) => {
   try {

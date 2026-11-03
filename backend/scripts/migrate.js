@@ -3,9 +3,16 @@ const path = require('path');
 const pool = require('../config/db');
 
 async function main() {
-  const migrationPath = path.join(__dirname, '..', 'migrations', '001_auth.sql');
-  const migration = await fs.readFile(migrationPath, 'utf8');
-  await pool.query(migration);
+  const migrationsDirectory = path.join(__dirname, '..', 'migrations');
+  const migrationFiles = (await fs.readdir(migrationsDirectory))
+    .filter((file) => file.endsWith('.sql'))
+    .sort();
+
+  for (const file of migrationFiles) {
+    const migration = await fs.readFile(path.join(migrationsDirectory, file), 'utf8');
+    await pool.query(migration);
+    console.log(`Applied ${file}`);
+  }
   console.log('Database migrations applied');
   await pool.end();
 }

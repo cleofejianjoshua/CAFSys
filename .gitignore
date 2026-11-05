@@ -147,3 +147,11 @@ vite.config.ts.timestamp-*
 
 # Turbo Repo
 .turbo
+
+# .md for devs
+DEV1.md
+DEV2.md
+DEV3.md
+DEV4.md
+DEV5.md
+MASTERPLAN.md

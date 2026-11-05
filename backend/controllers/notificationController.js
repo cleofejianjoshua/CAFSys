@@ -1,12 +1,7 @@
-// controllers/notificationController.js
 const pool = require('../config/db');
 
 const UPDATE_TYPES = ['status_update', 'admin_response'];
 
-/**
- * GET /api/notifications?tab=all|unread|updates&page=1&limit=20
- * Powers the All / Unread / Updates tabs.
- */
 exports.getNotifications = async (req, res) => {
   try {
     const userId = req.user.id;
@@ -48,7 +43,7 @@ exports.getNotifications = async (req, res) => {
 
     res.json({
       notifications: list.rows,
-      unreadCount: unread.rows[0].count, // for a navbar badge
+      unreadCount: unread.rows[0].count,
       pagination: {
         page,
         limit,
@@ -62,12 +57,6 @@ exports.getNotifications = async (req, res) => {
   }
 };
 
-/**
- * PATCH /api/notifications/mark-read
- * Body: { "ids": [1, 2, 3] }  -> mark specific notifications as read
- *       { "all": true }       -> "Mark All as Read"
- * Only ever touches the logged-in user's own rows.
- */
 exports.markRead = async (req, res) => {
   try {
     const userId = req.user.id;

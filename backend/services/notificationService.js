@@ -1,8 +1,3 @@
-// services/notificationService.js
-// Helpers other modules call to GENERATE notifications (used by DEV-13).
-// Every function accepts an optional `db` so it can run inside a transaction
-// (pass the `client` from pool.connect()); it defaults to the shared pool.
-
 const pool = require('../config/db');
 
 const TYPES = Object.freeze({
@@ -11,7 +6,6 @@ const TYPES = Object.freeze({
   SYSTEM: 'system',
 });
 
-/** Create one notification. */
 async function createNotification(
   { userId, concernId = null, message, type = TYPES.SYSTEM },
   db = pool
@@ -25,7 +19,6 @@ async function createNotification(
   return rows[0];
 }
 
-/** Create the same notification for many users in a single query. */
 async function createBulkNotifications(
   { userIds, concernId = null, message, type = TYPES.SYSTEM },
   db = pool
@@ -41,7 +34,6 @@ async function createBulkNotifications(
   return rows;
 }
 
-/** Trigger: a concern's status changed. */
 function notifyStatusChange({ userIds, concernId, concernTitle, newStatus }, db = pool) {
   return createBulkNotifications(
     {
@@ -54,7 +46,6 @@ function notifyStatusChange({ userIds, concernId, concernTitle, newStatus }, db 
   );
 }
 
-/** Trigger: an admin posted an official response. */
 function notifyAdminResponse({ userIds, concernId, concernTitle }, db = pool) {
   return createBulkNotifications(
     {

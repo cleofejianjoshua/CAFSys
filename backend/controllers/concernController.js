@@ -1,8 +1,28 @@
-const { validateConcernPayload } = require('../validators/concernValidator');
+const {
+  validateConcernPayload,
+  validateConcernQuery,
+} = require('../validators/concernValidator');
+
 const {
   createConcernSubmission,
+  getConcerns,
   removeUploadedFiles,
 } = require('../services/concernService');
+
+async function listConcerns(request, response) {
+  const validation = validateConcernQuery(request.query);
+  if (!validation.valid) {
+    return response.status(400).json({ error: validation.error });
+  }
+
+  try {
+    const result = await getConcerns(validation.value);
+    return response.status(200).json(result);
+  } catch (error) {
+    console.error('Concern listing failed:', error);
+    return response.status(500).json({ error: 'Unable to retrieve concerns' });
+  }
+}
 
 async function createConcern(request, response) {
   const validation = validateConcernPayload(request.body);
@@ -24,4 +44,4 @@ async function createConcern(request, response) {
   }
 }
 
-module.exports = { createConcern };
+module.exports = { createConcern, listConcerns };

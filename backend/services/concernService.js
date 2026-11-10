@@ -63,6 +63,99 @@ async function getConcerns({ search, category, status, sortBy, sortOrder, page, 
   };
 }
 
+async function getConcernDetailsById(concernId) {
+  const concernResult = await pool.query(
+    `SELECT id, category, title, description, status, created_at, updated_at
+     FROM concerns
+     WHERE id = $1`,
+    [concernId],
+  );
+  if (concernResult.rowCount === 0) return null;
+
+  const [attachmentsResult, historyResult, matchesResult, voteCountsResult] = await Promise.all([
+    pool.query(
+      `SELECT id, original_name AS name, mime_type, size_bytes, created_at
+       FROM concern_attachments
+       WHERE concern_id = $1
+       ORDER BY created_at ASC, id ASC`,
+      [concernId],
+    ),
+    pool.query(
+      `SELECT id, status, response_text, created_at
+       FROM concern_updates
+       WHERE concern_id = $1
+       ORDER BY created_at ASC, id ASC`,
+      [concernId],
+    ),
+    pool.query(
+      `SELECT COUNT(DISTINCT CASE
+                WHEN primary_concern_id = $1 THEN matched_concern_id
+                ELSE primary_concern_id
+              END)::int AS match_count
+       FROM matched_concerns
+       WHERE primary_concern_id = $1 OR matched_concern_id = $1`,
+      [concernId],
+    ),
+    pool.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE vote_type = 'upvote')::int AS upvotes,
+         COUNT(*) FILTER (WHERE vote_type = 'downvote')::int AS downvotes
+       FROM votes
+       WHERE concern_id = $1`,
+      [concernId],
+    ),
+  ]);
+
+  const concern = concernResult.rows[0];
+  return {
+    ...concern,
+    status_stepper: {
+      steps: ['Pending', 'Ongoing', 'Resolved'],
+      current_status: concern.status,
+      is_overdue: concern.status === 'Overdue',
+    },
+    attachments: attachmentsResult.rows,
+    admin_history: historyResult.rows,
+    match_count: matchesResult.rows[0].match_count,
+    votes: voteCountsResult.rows[0],
+  };
+}
+
+async function saveConcernVote({ concernId, userId, voteType }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+    const concernExists = await client.query('SELECT 1 FROM concerns WHERE id = $1', [concernId]);
+    if (concernExists.rowCount === 0) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    await client.query(
+      `INSERT INTO votes (user_id, concern_id, vote_type)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (user_id, concern_id)
+       DO UPDATE SET vote_type = EXCLUDED.vote_type, updated_at = NOW()`,
+      [userId, concernId, voteType],
+    );
+    const countsResult = await client.query(
+      `SELECT
+         COUNT(*) FILTER (WHERE vote_type = 'upvote')::int AS upvotes,
+         COUNT(*) FILTER (WHERE vote_type = 'downvote')::int AS downvotes
+       FROM votes
+       WHERE concern_id = $1`,
+      [concernId],
+    );
+    await client.query('COMMIT');
+    return { concern_id: concernId, vote_type: voteType, votes: countsResult.rows[0] };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
 async function removeUploadedFiles(files = []) {
   await Promise.all(files.map((file) => fs.rm(
     path.join(uploadDirectory, path.basename(file.filename)),
@@ -113,4 +206,10 @@ async function createConcernSubmission({ category, title, description, userId, f
   }
 }
 
-module.exports = { createConcernSubmission, getConcerns, removeUploadedFiles };
+module.exports = {
+  createConcernSubmission,
+  getConcernDetailsById,
+  getConcerns,
+  removeUploadedFiles,
+  saveConcernVote,
+};

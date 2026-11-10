@@ -102,4 +102,31 @@ function validateConcernQuery(query = {}) {
   };
 }
 
-module.exports = { validateConcernPayload, validateConcernQuery };
+function validateConcernId(id) {
+  if (typeof id !== 'string' || !/^\d+$/.test(id)) {
+    return { valid: false, error: 'Concern ID must be a positive integer' };
+  }
+  try {
+    const parsed = BigInt(id);
+    if (parsed < 1n || parsed > 9223372036854775807n) {
+      return { valid: false, error: 'Concern ID is out of range' };
+    }
+  } catch (_error) {
+    return { valid: false, error: 'Concern ID must be a positive integer' };
+  }
+  return { valid: true, value: id };
+}
+
+function validateVotePayload(body = {}) {
+  if (!body || !['upvote', 'downvote'].includes(body.vote_type)) {
+    return { valid: false, error: 'vote_type must be upvote or downvote' };
+  }
+  return { valid: true, value: body.vote_type };
+}
+
+module.exports = {
+  validateConcernId,
+  validateConcernPayload,
+  validateConcernQuery,
+  validateVotePayload,
+};

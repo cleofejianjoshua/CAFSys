@@ -17,4 +17,18 @@ function validateRegistration(request, response, next) {
   return next();
 }
 
-module.exports = { validateRegistration };
+function validateLogin(request, response, next) {
+  const email = typeof request.body.email === 'string'
+    ? request.body.email.trim().toLowerCase()
+    : '';
+  const password = typeof request.body.password === 'string' ? request.body.password : '';
+
+  if (!EMAIL_PATTERN.test(email) || password.length === 0) {
+    return response.status(400).json({ error: 'Email and password are required' });
+  }
+
+  request.body.email = email;
+  return next();
+}
+
+module.exports = { validateRegistration, validateLogin };

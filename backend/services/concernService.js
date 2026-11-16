@@ -2,6 +2,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const pool = require('../config/db');
 const { uploadDirectory } = require('../middleware/concernUpload');
+const { findMatches } = require('../utils/keywordMatcher');
 
 function buildConcernFilters({ search, category, status }) {
   const conditions = [];
@@ -185,6 +186,23 @@ async function createConcernSubmission({ category, title, description, userId, f
         `INSERT INTO concern_attachments (concern_id, original_name, stored_name, mime_type, size_bytes)
          VALUES ($1, $2, $3, $4, $5)`,
         [concern.id, path.basename(file.originalname), file.filename, file.mimetype, file.size],
+      );
+    }
+
+    const activeConcernsResult = await client.query(
+      `SELECT id, title, description
+       FROM concerns
+       WHERE id <> $1 AND status <> 'Resolved'`,
+      [concern.id],
+    );
+    const matches = findMatches(concern, activeConcernsResult.rows);
+    for (const match of matches) {
+      await client.query(
+        `INSERT INTO matched_concerns (primary_concern_id, matched_concern_id, similarity_score)
+         VALUES ($1, $2, $3)
+         ON CONFLICT (primary_concern_id, matched_concern_id)
+         DO UPDATE SET similarity_score = EXCLUDED.similarity_score`,
+        [concern.id, match.concernId, match.similarityScore],
       );
     }
 

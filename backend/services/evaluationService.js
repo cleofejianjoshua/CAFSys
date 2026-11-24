@@ -1,0 +1,145 @@
+const pool = require('../config/db');
+
+class EvaluationError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = 'EvaluationError';
+    this.status = status;
+  }
+}
+
+function getCurrentCycle(now = new Date()) {
+  if (process.env.EVALUATION_CYCLE && process.env.EVALUATION_CYCLE.trim()) {
+    return process.env.EVALUATION_CYCLE.trim();
+  }
+  const startYear = now.getMonth() >= 5 ? now.getFullYear() : now.getFullYear() - 1;
+  return `SY ${startYear}-${startYear + 1}`;
+}
+
+function escapeLike(value) {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
+async function getCriteria() {
+  const result = await pool.query(
+    `SELECT id, code, label
+     FROM evaluation_criteria
+     WHERE is_active = TRUE
+     ORDER BY sort_order, id`,
+  );
+  return { cycle: getCurrentCycle(), criteria: result.rows };
+}
+
+async function getTeachers({ userId, search, department, page, limit }) {
+  const cycle = getCurrentCycle();
+  const conditions = ['t.is_active = TRUE'];
+  const values = [];
+
+  if (search) {
+    values.push(`%${escapeLike(search)}%`);
+    conditions.push(`t.name ILIKE $${values.length} ESCAPE '\\'`);
+  }
+  if (department !== undefined) {
+    values.push(department);
+    conditions.push(`LOWER(t.department) = LOWER($${values.length})`);
+  }
+  const whereSql = `WHERE ${conditions.join(' AND ')}`;
+  const offset = (page - 1) * limit;
+
+  const listValues = [...values, userId, cycle, limit, offset];
+  const userIndex = values.length + 1;
+  const cycleIndex = values.length + 2;
+
+  const [list, total, departments] = await Promise.all([
+    pool.query(
+      `SELECT t.id, t.name, t.department,
+              EXISTS (
+                SELECT 1 FROM evaluation_submissions s
+                WHERE s.teacher_id = t.id AND s.user_id = $${userIndex} AND s.cycle = $${cycleIndex}
+              ) AS already_evaluated
+       FROM teachers t
+       ${whereSql}
+       ORDER BY t.name, t.id
+       LIMIT $${listValues.length - 1} OFFSET $${listValues.length}`,
+      listValues,
+    ),
+    pool.query(`SELECT COUNT(*)::int AS total FROM teachers t ${whereSql}`, values),
+    pool.query('SELECT DISTINCT department FROM teachers WHERE is_active = TRUE ORDER BY department'),
+  ]);
+
+  const totalCount = total.rows[0].total;
+  return {
+    cycle,
+    teachers: list.rows,
+    departments: departments.rows.map((row) => row.department),
+    pagination: { page, limit, total: totalCount, totalPages: Math.ceil(totalCount / limit) },
+  };
+}
+
+async function submitEvaluation({ userId, teacherId, ratings, comment }) {
+  const cycle = getCurrentCycle();
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const teacher = await client.query(
+      'SELECT id FROM teachers WHERE id = $1 AND is_active = TRUE',
+      [teacherId],
+    );
+    if (teacher.rowCount === 0) {
+      throw new EvaluationError(404, 'Teacher not found');
+    }
+
+    const criteria = await client.query('SELECT id FROM evaluation_criteria WHERE is_active = TRUE');
+    const required = new Set(criteria.rows.map((row) => String(row.id)));
+    const provided = new Set(ratings.map((entry) => entry.criterionId));
+    const complete = required.size === provided.size && [...required].every((id) => provided.has(id));
+    if (!complete) {
+      throw new EvaluationError(400, 'Every evaluation criterion must be rated exactly once');
+    }
+
+    try {
+      await client.query(
+        'INSERT INTO evaluation_submissions (user_id, teacher_id, cycle) VALUES ($1, $2, $3)',
+        [userId, teacherId, cycle],
+      );
+    } catch (error) {
+      if (error.code === '23505') {
+        throw new EvaluationError(409, 'You have already evaluated this teacher for the current cycle');
+      }
+      throw error;
+    }
+
+    const evaluation = await client.query(
+      'INSERT INTO evaluations (teacher_id, cycle, comment) VALUES ($1, $2, $3) RETURNING id',
+      [teacherId, cycle, comment],
+    );
+
+    await client.query(
+      `INSERT INTO evaluation_ratings (evaluation_id, criterion_id, rating)
+       SELECT $1, r.criterion_id, r.rating
+       FROM UNNEST($2::bigint[], $3::smallint[]) AS r(criterion_id, rating)`,
+      [
+        evaluation.rows[0].id,
+        ratings.map((entry) => entry.criterionId),
+        ratings.map((entry) => entry.rating),
+      ],
+    );
+
+    await client.query('COMMIT');
+    return { submitted: true, teacherId, cycle };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = {
+  EvaluationError,
+  getCurrentCycle,
+  getCriteria,
+  getTeachers,
+  submitEvaluation,
+};

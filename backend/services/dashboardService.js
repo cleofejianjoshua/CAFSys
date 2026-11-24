@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatches');
 
 const STATS_SQL = `
   SELECT COUNT(*)::int AS total,
@@ -19,7 +20,7 @@ const RECENT_SQL = `
          COALESCE(v.upvotes, 0)::int AS upvotes,
          COALESCE(v.downvotes, 0)::int AS downvotes,
          COALESCE(v.total_votes, 0)::int AS total_votes,
-         0::int AS report_count
+         ${MATCHED_COUNT_COLUMN}::int AS report_count
   FROM recent r
   LEFT JOIN LATERAL (
     SELECT COUNT(*) FILTER (WHERE vote_type = 'upvote') AS upvotes,
@@ -28,6 +29,7 @@ const RECENT_SQL = `
     FROM votes
     WHERE concern_id = r.id
   ) v ON TRUE
+  ${matchedReportsJoinSql('r')}
   ORDER BY r.created_at DESC, r.id DESC`;
 
 async function getDashboard({ recentLimit }) {

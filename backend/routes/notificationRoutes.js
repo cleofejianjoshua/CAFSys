@@ -1,12 +1,12 @@
 const express = require('express');
+const { listNotifications, markRead } = require('../controllers/notificationController');
+const verifyStudent = require('../middleware/verifyStudent');
+
 const router = express.Router();
-const ctrl = require('../controllers/notificationController');
 
-const { verifyUser } = require('../middleware/auth');
+router.use(verifyStudent);
 
-router.use(verifyUser);
-
-router.get('/', ctrl.getNotifications);
-router.patch('/mark-read', ctrl.markRead);
+router.get('/', listNotifications);
+router.patch('/mark-read', markRead);
 
 module.exports = router;

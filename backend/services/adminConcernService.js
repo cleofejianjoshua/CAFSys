@@ -1,0 +1,125 @@
+const pool = require('../config/db');
+const { notifyStatusChange, notifyAdminResponse } = require('./notificationService');
+
+class ConcernResponseError extends Error {
+  constructor(status, message) {
+    super(message);
+    this.name = 'ConcernResponseError';
+    this.status = status;
+  }
+}
+
+const STATUS_TRANSITIONS = Object.freeze({
+  Pending: ['Ongoing'],
+  Ongoing: ['Resolved'],
+  Overdue: ['Ongoing', 'Resolved'],
+  Resolved: [],
+});
+
+function allowedStatusesFor(status) {
+  return STATUS_TRANSITIONS[status] || [];
+}
+
+async function getResponseHistory(concernId, db = pool) {
+  const result = await db.query(
+    `SELECT id, response_text, previous_status, new_status, created_at
+     FROM admin_responses
+     WHERE concern_id = $1
+     ORDER BY created_at DESC, id DESC`,
+    [concernId],
+  );
+  return result.rows;
+}
+
+async function getAdminConcern(concernId) {
+  const concernResult = await pool.query(
+    `SELECT c.id, c.category, c.title, c.description, c.status, c.created_at, c.updated_at,
+            (SELECT COUNT(*) FROM votes v WHERE v.concern_id = c.id)::int AS total_votes
+     FROM concerns c
+     WHERE c.id = $1`,
+    [concernId],
+  );
+  if (concernResult.rowCount === 0) return null;
+  const concern = concernResult.rows[0];
+
+  const [attachments, responses] = await Promise.all([
+    pool.query(
+      `SELECT id, original_name, mime_type, size_bytes
+       FROM concern_attachments
+       WHERE concern_id = $1
+       ORDER BY id`,
+      [concernId],
+    ),
+    getResponseHistory(concernId),
+  ]);
+
+  return {
+    concern,
+    attachments: attachments.rows,
+    allowedStatuses: allowedStatusesFor(concern.status),
+    responses,
+  };
+}
+
+async function postResponse({ concernId, adminId, responseText, status }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const current = await client.query(
+      'SELECT id, status FROM concerns WHERE id = $1 FOR UPDATE',
+      [concernId],
+    );
+    if (current.rowCount === 0) {
+      throw new ConcernResponseError(404, 'Concern not found');
+    }
+
+    const previousStatus = current.rows[0].status;
+    const newStatus = status === undefined ? previousStatus : status;
+    const changed = newStatus !== previousStatus;
+
+    if (changed && !allowedStatusesFor(previousStatus).includes(newStatus)) {
+      throw new ConcernResponseError(
+        409,
+        `A concern that is ${previousStatus} cannot be changed to ${newStatus}`,
+      );
+    }
+
+    const updated = await client.query(
+      `UPDATE concerns
+       SET status = $2, updated_at = NOW()
+       WHERE id = $1
+       RETURNING id, status, updated_at`,
+      [concernId, newStatus],
+    );
+
+    const inserted = await client.query(
+      `INSERT INTO admin_responses (concern_id, admin_id, response_text, previous_status, new_status)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, response_text, previous_status, new_status, created_at`,
+      [concernId, adminId, responseText, previousStatus, newStatus],
+    );
+
+    if (changed) {
+      await notifyStatusChange({ concernId, newStatus }, client);
+    }
+    await notifyAdminResponse({ concernId }, client);
+
+    await client.query('COMMIT');
+    return { concern: updated.rows[0], response: inserted.rows[0] };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+module.exports = {
+  ConcernResponseError,
+  STATUS_TRANSITIONS,
+  allowedStatusesFor,
+  getResponseHistory,
+  getAdminConcern,
+  postResponse,
+};

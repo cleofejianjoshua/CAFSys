@@ -1,0 +1,113 @@
+const pool = require('../config/db');
+const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatches');
+
+function getReportTimeZone() {
+  return (process.env.REPORTS_TIMEZONE || 'Asia/Manila').trim();
+}
+
+function escapeLike(value) {
+  return value.replace(/[\\%_]/g, '\\$&');
+}
+
+const SORT_EXPRESSIONS = Object.freeze({
+  created_at: 'c.created_at',
+  category: 'c.category',
+  status: 'c.status',
+  title: 'c.title',
+  total_votes: 'COALESCE(v.total_votes, 0)',
+  matched_reports: MATCHED_COUNT_COLUMN,
+});
+
+function buildReportFilters({ search, category, status, dateFrom, dateTo }, values = []) {
+  const conditions = [];
+
+  if (search) {
+    values.push(`%${escapeLike(search)}%`);
+    const index = values.length;
+    conditions.push(`(c.title ILIKE $${index} ESCAPE '\\' OR c.description ILIKE $${index} ESCAPE '\\')`);
+  }
+  if (category !== undefined) {
+    values.push(category);
+    conditions.push(`c.category = $${values.length}`);
+  }
+  if (status !== undefined) {
+    values.push(status);
+    conditions.push(`c.status = $${values.length}`);
+  }
+  if (dateFrom !== undefined) {
+    values.push(getReportTimeZone(), dateFrom);
+    conditions.push(`(c.created_at AT TIME ZONE $${values.length - 1})::date >= $${values.length}::date`);
+  }
+  if (dateTo !== undefined) {
+    values.push(getReportTimeZone(), dateTo);
+    conditions.push(`(c.created_at AT TIME ZONE $${values.length - 1})::date <= $${values.length}::date`);
+  }
+
+  return {
+    whereSql: conditions.length ? `WHERE ${conditions.join(' AND ')}` : '',
+    values,
+  };
+}
+
+const VOTES_JOIN = `LEFT JOIN LATERAL (
+         SELECT COUNT(*) AS total_votes FROM votes WHERE concern_id = c.id
+       ) v ON TRUE`;
+
+async function getReports(filters) {
+  const { sortBy, sortOrder, page, limit } = filters;
+  const { whereSql, values } = buildReportFilters(filters);
+
+  const countResult = await pool.query(
+    `SELECT COUNT(*)::int AS total FROM concerns c ${whereSql}`,
+    values,
+  );
+  const total = countResult.rows[0].total;
+
+  const offset = (page - 1) * limit;
+  const queryValues = [...values, limit, offset];
+  const result = await pool.query(
+    `SELECT c.id, c.category, c.title, c.status, c.created_at,
+            COALESCE(v.total_votes, 0)::int AS total_votes,
+            ${MATCHED_COUNT_COLUMN}::int AS matched_reports
+     FROM concerns c
+     ${VOTES_JOIN}
+     ${matchedReportsJoinSql('c')}
+     ${whereSql}
+     ORDER BY ${SORT_EXPRESSIONS[sortBy]} ${sortOrder.toUpperCase()}, c.id DESC
+     LIMIT $${queryValues.length - 1} OFFSET $${queryValues.length}`,
+    queryValues,
+  );
+
+  return {
+    reports: result.rows,
+    pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+  };
+}
+
+async function getReportBatch(filters, afterId, batchSize) {
+  const { whereSql, values } = buildReportFilters(filters);
+  let keysetSql = '';
+  if (afterId !== null && afterId !== undefined) {
+    values.push(afterId);
+    keysetSql = `${whereSql ? 'AND' : 'WHERE'} c.id < $${values.length}::bigint`;
+  }
+  values.push(getReportTimeZone(), batchSize);
+
+  const result = await pool.query(
+    `SELECT c.id, c.category, c.title, c.status,
+            TO_CHAR(c.created_at AT TIME ZONE $${values.length - 1}, 'YYYY-MM-DD HH24:MI') AS submitted_at,
+            COALESCE(v.total_votes, 0)::int AS total_votes,
+            ${MATCHED_COUNT_COLUMN}::int AS matched_reports
+     FROM concerns c
+     ${VOTES_JOIN}
+     ${matchedReportsJoinSql('c')}
+     ${whereSql}
+     ${keysetSql}
+     ORDER BY c.id DESC
+     LIMIT $${values.length}`,
+    values,
+  );
+  return result.rows;
+}
+
+module.exports = { getReports, getReportBatch, buildReportFilters, getReportTimeZone };

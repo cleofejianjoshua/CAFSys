@@ -1,9 +1,12 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const os = require('os');
 const multer = require('multer');
 
-const uploadDirectory = path.join(__dirname, '..', 'uploads', 'concerns');
+const uploadDirectory = process.env.VERCEL
+  ? path.join(os.tmpdir(), 'cafsys', 'uploads', 'concerns')
+  : path.join(__dirname, '..', 'uploads', 'concerns');
 fs.mkdirSync(uploadDirectory, { recursive: true });
 
 const ALLOWED_TYPES = new Map([

@@ -7,7 +7,32 @@ const concernRoutes = require('./routes/concerns');
 const adminRoutes = require('./routes/admin');
 
 const app = express();
+const allowedOrigins = new Set(
+  (process.env.CORS_ORIGINS || 'https://cafsys.vercel.app,http://localhost:5173')
+    .split(',')
+    .map((origin) => origin.trim())
+    .filter(Boolean),
+);
 
+app.use((request, response, next) => {
+  const origin = request.get('Origin');
+
+  if (origin) {
+    response.vary('Origin');
+
+    if (allowedOrigins.has(origin)) {
+      response.setHeader('Access-Control-Allow-Origin', origin);
+      response.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, PUT, PATCH, DELETE, OPTIONS');
+      response.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+    }
+  }
+
+  if (request.method === 'OPTIONS') {
+    return response.sendStatus(204);
+  }
+
+  next();
+});
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use('/api/auth', authRoutes);

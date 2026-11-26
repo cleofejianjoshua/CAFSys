@@ -17,13 +17,13 @@ after(async () => {
   await once(server, 'close');
 });
 
-function makeRequest(method, headers) {
+function makeRequest(method, headers, path = '/api/auth/login', body) {
   return new Promise((resolve, reject) => {
     const request = http.request(
       {
         method,
         port: server.address().port,
-        path: '/api/auth/login',
+        path,
         headers,
       },
       (response) => {
@@ -35,6 +35,9 @@ function makeRequest(method, headers) {
     );
 
     request.on('error', reject);
+    if (body !== undefined) {
+      request.write(body);
+    }
     request.end();
   });
 }
@@ -60,4 +63,23 @@ test('preflight does not allow an unconfigured origin', async () => {
 
   assert.equal(response.statusCode, 204);
   assert.equal(response.headers['access-control-allow-origin'], undefined);
+});
+
+test('login is also available at the frontend /auth/login path', async () => {
+  const response = await makeRequest(
+    'POST',
+    { 'Content-Type': 'application/json' },
+    '/auth/login',
+    JSON.stringify({ email: 'invalid', password: '' }),
+  );
+
+  assert.equal(response.statusCode, 400);
+});
+
+test('concern and admin routes are also available without the /api prefix', async () => {
+  const concernsResponse = await makeRequest('GET', {}, '/concerns');
+  const adminResponse = await makeRequest('GET', {}, '/admin');
+
+  assert.equal(concernsResponse.statusCode, 401);
+  assert.equal(adminResponse.statusCode, 401);
 });

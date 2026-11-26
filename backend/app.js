@@ -36,8 +36,11 @@ app.use((request, response, next) => {
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));
 app.use('/api/auth', authRoutes);
+app.use('/auth', authRoutes);
 app.use('/api/concerns', concernRoutes);
+app.use('/concerns', concernRoutes);
 app.use('/api/admin', adminRoutes);
+app.use('/admin', adminRoutes);
 
 app.get('/health', async (_request, response) => {
   try {

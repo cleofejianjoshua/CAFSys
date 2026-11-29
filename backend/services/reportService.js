@@ -50,7 +50,10 @@ function buildReportFilters({ search, category, status, dateFrom, dateTo }, valu
 }
 
 const VOTES_JOIN = `LEFT JOIN LATERAL (
-         SELECT COUNT(*) AS total_votes FROM votes WHERE concern_id = c.id
+         SELECT COUNT(*) AS total_votes,
+                COUNT(*) FILTER (WHERE vote_type = 'upvote') AS upvotes,
+                COUNT(*) FILTER (WHERE vote_type = 'downvote') AS downvotes
+         FROM votes WHERE concern_id = c.id
        ) v ON TRUE`;
 
 async function getReports(filters) {
@@ -66,9 +69,14 @@ async function getReports(filters) {
   const offset = (page - 1) * limit;
   const queryValues = [...values, limit, offset];
   const result = await pool.query(
-    `SELECT c.id, c.category, c.title, c.status, c.created_at,
+    `SELECT c.id, c.category, c.title, c.description, c.status, c.created_at,
             COALESCE(v.total_votes, 0)::int AS total_votes,
-            ${MATCHED_COUNT_COLUMN}::int AS matched_reports
+            COALESCE(v.upvotes, 0)::int AS upvotes,
+            COALESCE(v.downvotes, 0)::int AS downvotes,
+            ${MATCHED_COUNT_COLUMN}::int AS matched_reports,
+            m.matching_concern_ids, m.matching_report_ids,
+            c.description AS submission_description,
+            json_build_object('upvotes', COALESCE(v.upvotes, 0)::int, 'downvotes', COALESCE(v.downvotes, 0)::int, 'total', COALESCE(v.total_votes, 0)::int) AS vote_breakdown
      FROM concerns c
      ${VOTES_JOIN}
      ${matchedReportsJoinSql('c')}
@@ -94,10 +102,15 @@ async function getReportBatch(filters, afterId, batchSize) {
   values.push(getReportTimeZone(), batchSize);
 
   const result = await pool.query(
-    `SELECT c.id, c.category, c.title, c.status,
+    `SELECT c.id, c.category, c.title, c.description, c.status,
             TO_CHAR(c.created_at AT TIME ZONE $${values.length - 1}, 'YYYY-MM-DD HH24:MI') AS submitted_at,
             COALESCE(v.total_votes, 0)::int AS total_votes,
-            ${MATCHED_COUNT_COLUMN}::int AS matched_reports
+            COALESCE(v.upvotes, 0)::int AS upvotes,
+            COALESCE(v.downvotes, 0)::int AS downvotes,
+            ${MATCHED_COUNT_COLUMN}::int AS matched_reports,
+            m.matching_concern_ids, m.matching_report_ids,
+            c.description AS submission_description,
+            json_build_object('upvotes', COALESCE(v.upvotes, 0)::int, 'downvotes', COALESCE(v.downvotes, 0)::int, 'total', COALESCE(v.total_votes, 0)::int) AS vote_breakdown
      FROM concerns c
      ${VOTES_JOIN}
      ${matchedReportsJoinSql('c')}

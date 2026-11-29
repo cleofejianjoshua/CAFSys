@@ -11,12 +11,12 @@ function getJwtSecret() {
   return process.env.JWT_SECRET;
 }
 
-async function createUser(email, passwordHash) {
+async function createUser(email, passwordHash, { studentId, program, yearLevel }) {
   const result = await pool.query(
-    `INSERT INTO users (email, password_hash)
-     VALUES ($1, $2)
-     RETURNING id, email, role, created_at`,
-    [email, passwordHash],
+    `INSERT INTO users (email, password_hash, student_id, program, year_level)
+     VALUES ($1, $2, $3, $4, $5)
+     RETURNING id, email, role, student_id, program, year_level, created_at`,
+    [email, passwordHash, studentId, program, yearLevel],
   );
 
   return result.rows[0];
@@ -24,7 +24,7 @@ async function createUser(email, passwordHash) {
 
 async function findUserByEmail(email) {
   const result = await pool.query(
-    `SELECT id, email, password_hash, role
+    `SELECT id, email, password_hash, role, student_id, program, year_level
      FROM users
      WHERE email = $1`,
     [email],
@@ -36,7 +36,14 @@ async function createAccessToken(user) {
   const jti = crypto.randomUUID();
   const expiresIn = process.env.JWT_EXPIRES_IN || '1h';
   const token = jwt.sign(
-    { id: user.id, email: user.email, role: user.role },
+    {
+      id: user.id,
+      email: user.email,
+      role: user.role,
+      studentId: user.student_id,
+      program: user.program,
+      yearLevel: user.year_level,
+    },
     getJwtSecret(),
     { expiresIn, jwtid: jti },
   );

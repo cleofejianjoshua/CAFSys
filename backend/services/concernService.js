@@ -70,6 +70,40 @@ async function removeUploadedFiles(files = []) {
   )));
 }
 
+async function getConcernDetail(concernId, userId) {
+  const concernResult = await pool.query(
+    `SELECT c.id, c.category, c.title, c.description, c.status, c.created_at, c.updated_at,
+            COALESCE(v.upvotes, 0)::int AS upvotes,
+            COALESCE(v.downvotes, 0)::int AS downvotes,
+            COALESCE(v.total_votes, 0)::int AS total_votes,
+            uv.vote_type AS current_user_vote
+     FROM concerns c
+     LEFT JOIN LATERAL (
+       SELECT COUNT(*) FILTER (WHERE vote_type = 'upvote') AS upvotes,
+              COUNT(*) FILTER (WHERE vote_type = 'downvote') AS downvotes,
+              COUNT(*) AS total_votes
+       FROM votes WHERE concern_id = c.id
+     ) v ON TRUE
+     LEFT JOIN votes uv ON uv.concern_id = c.id AND uv.user_id = $2
+     WHERE c.id = $1`, [concernId, userId],
+  );
+  if (concernResult.rowCount === 0) return null;
+  const [attachments, responses] = await Promise.all([
+    pool.query(`SELECT id, original_name, mime_type, size_bytes, created_at FROM concern_attachments WHERE concern_id = $1 ORDER BY id`, [concernId]),
+    pool.query(`SELECT id, response_text, previous_status, new_status, created_at FROM admin_responses WHERE concern_id = $1 ORDER BY created_at DESC, id DESC`, [concernId]),
+  ]);
+  const concern = concernResult.rows[0];
+  return {
+    concern: {
+      ...concern,
+      vote_totals: { upvotes: concern.upvotes, downvotes: concern.downvotes, total: concern.total_votes },
+      current_user_vote: concern.current_user_vote || null,
+    },
+    attachments: attachments.rows,
+    responses: responses.rows,
+  };
+}
+
 async function createConcernSubmission({ category, title, description, userId, files }) {
   const client = await pool.connect();
   try {
@@ -113,4 +147,4 @@ async function createConcernSubmission({ category, title, description, userId, f
   }
 }
 
-module.exports = { createConcernSubmission, getConcerns, removeUploadedFiles };
+module.exports = { createConcernSubmission, getConcerns, getConcernDetail, removeUploadedFiles };

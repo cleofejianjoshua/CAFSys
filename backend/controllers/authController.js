@@ -6,15 +6,30 @@ const {
   revokeAccessToken,
 } = require('../services/authService');
 
+function publicUser(user) {
+  return {
+    id: user.id,
+    email: user.email,
+    role: user.role,
+    studentId: user.student_id ?? user.studentId,
+    program: user.program,
+    yearLevel: user.year_level ?? user.yearLevel,
+    created_at: user.created_at,
+  };
+}
+
 async function register(request, response) {
   try {
     const passwordHash = await bcrypt.hash(request.body.password, 12);
-    const user = await createUser(request.body.email, passwordHash);
+    const user = await createUser(request.body.email, passwordHash, request.body);
 
-    return response.status(201).json({ user });
+    return response.status(201).json({ user: publicUser(user) });
   } catch (error) {
     if (error.code === '23505') {
-      return response.status(409).json({ error: 'An account with this email already exists' });
+      const message = error.constraint === 'users_student_id_unique'
+        ? 'An account with this student ID already exists'
+        : 'An account with this email already exists';
+      return response.status(409).json({ error: message });
     }
     console.error('Registration failed:', error);
     return response.status(500).json({ error: 'Unable to register account' });
@@ -35,11 +50,7 @@ async function login(request, response) {
     const token = await createAccessToken(user);
     return response.status(200).json({
       token,
-      user: {
-        id: user.id,
-        email: user.email,
-        role: user.role,
-      },
+      user: publicUser(user),
     });
   } catch (error) {
     console.error('Login failed:', error);
@@ -75,6 +86,9 @@ function currentUser(request, response) {
       id: Number(request.user.id),
       email: request.user.email,
       role: request.user.role,
+      studentId: request.user.studentId,
+      program: request.user.program,
+      yearLevel: request.user.yearLevel,
     },
   });
 }

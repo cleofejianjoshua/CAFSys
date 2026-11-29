@@ -36,7 +36,7 @@ async function getAdminConcern(concernId) {
     `SELECT c.id, c.category, c.title, c.description, c.status, c.created_at, c.updated_at,
             (SELECT COUNT(*) FROM votes v WHERE v.concern_id = c.id)::int AS total_votes
      FROM concerns c
-     WHERE c.id = $1`,
+     WHERE c.id = $1 AND c.record_type = 'concern'`,
     [concernId],
   );
   if (concernResult.rowCount === 0) return null;
@@ -67,7 +67,7 @@ async function postResponse({ concernId, adminId, responseText, status }) {
     await client.query('BEGIN');
 
     const current = await client.query(
-      'SELECT id, status FROM concerns WHERE id = $1 FOR UPDATE',
+      "SELECT id, status FROM concerns WHERE id = $1 AND record_type = 'concern' FOR UPDATE",
       [concernId],
     );
     if (current.rowCount === 0) {

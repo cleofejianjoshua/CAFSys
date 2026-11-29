@@ -21,18 +21,20 @@ The `201` response is `{"user":{"id":42,"email":"student@adnu.edu.ph","role":"st
 Login returns `200` with `{"token":"<jwt>","user":{...}}` using the same
 user fields.
 
-## Feedback and concern detail
+## Reports and concern detail
 
-`POST /api/feedback` requires a student token. It is confidential, not
-anonymous: the authenticated student is stored in `concern_submissions`, while
-student identity is excluded from public responses. It accepts
+`POST /api/feedback` requires a student token and creates a report. It is
+confidential, not anonymous: the authenticated student is stored in
+`concern_submissions`, while student identity is excluded from public
+responses. Reports are not public concerns until an administrator promotes one
+or more reports. It accepts
 `multipart/form-data` with required `category`, `title`, and
 `description`, plus optional `attachments` files. Category is 1–50
 characters, title 5–150, description 20–5000, and each file is at most 5 MB.
 The `201` response is:
 
 ```json
-{"concern":{"id":42,"category":"Facilities","title":"Broken projector","description":"The projector in room 204 has not worked this week.","status":"Pending","created_at":"2026-11-30T00:00:00.000Z"},"attachments":[{"name":"photo.jpg","mime_type":"image/jpeg","size_bytes":18432}]}
+{"report":{"id":42,"category":"Facilities","title":"Broken projector","description":"The projector in room 204 has not worked this week.","status":"Pending","created_at":"2026-11-30T00:00:00.000Z"},"attachments":[{"name":"photo.jpg","mime_type":"image/jpeg","size_bytes":18432}]}
 ```
 
 `GET /api/concerns/:id` requires a student token and returns `200`, or
@@ -70,7 +72,7 @@ The list shape is `{"notifications":[],"unreadCount":1,"pagination":{"page":1,"l
 ## Admin concerns
 
 These routes require an admin token: `GET /api/admin/concerns`,
-`GET /api/admin/concerns/:id`, and
+`GET /api/admin/concerns/:id`, `POST /api/admin/concerns`, and
 `POST /api/admin/concerns/:id/response`. The detail response is
 `{"concern":{...},"attachments":[],"allowedStatuses":[],"responses":[]}`.
 Attachment objects are `{id, original_name, mime_type, size_bytes}`.
@@ -86,14 +88,19 @@ the response without changing status. Success is `201` with
 Malformed input is `400`, non-admin access is `403`, missing concern is
 `404`, and disallowed transitions are `409`.
 
+`POST /api/admin/concerns` creates a concern from one or more reports. It
+requires `{"reportIds":[42,43]}` and accepts optional `category`, `title`, and
+`description` fields for the administrator's summary. Missing summary fields
+are copied from the first report. The response is `201` with the new `concern`
+and its linked `reports`. A report can only be promoted once.
+
 ## Reports
 
-`GET /api/admin/reports` returns each report as a concern record with
+`GET /api/admin/reports` returns unpromoted student reports with
 `id, category, title, description, submission_description, status, created_at,
 upvotes, downvotes, total_votes, vote_breakdown, matched_reports,
 matching_concern_ids,` and `matching_report_ids`. Reports are concern
-records, so report IDs identify matched concern records. Matching rows are
-stored in `concern_matches`.
+records. Matching rows are stored in `concern_matches`.
 
 ```json
 {"id":42,"category":"Facilities","title":"Broken projector","description":"The projector in room 204 has not worked this week.","submission_description":"The projector in room 204 has not worked this week.","status":"Pending","created_at":"2026-11-30T00:00:00.000Z","upvotes":8,"downvotes":1,"total_votes":9,"vote_breakdown":{"upvotes":8,"downvotes":1,"total":9},"matched_reports":1,"matching_concern_ids":[51],"matching_report_ids":[51]}

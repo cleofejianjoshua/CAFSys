@@ -2,7 +2,7 @@ const pool = require('../config/db');
 
 async function getVoteSummary(concernId, userId) {
   const result = await pool.query(
-    `SELECT EXISTS(SELECT 1 FROM concerns WHERE id = $1) AS concern_exists,
+    `SELECT EXISTS(SELECT 1 FROM concerns WHERE id = $1 AND record_type = 'concern') AS concern_exists,
             COUNT(v.*) FILTER (WHERE v.vote_type = 'upvote')::int AS upvotes,
             COUNT(v.*) FILTER (WHERE v.vote_type = 'downvote')::int AS downvotes,
             MAX(uv.vote_type) AS current_user_vote
@@ -21,7 +21,7 @@ async function getVoteSummary(concernId, userId) {
 }
 
 async function setVote(concernId, userId, vote) {
-  const exists = await pool.query('SELECT 1 FROM concerns WHERE id = $1', [concernId]);
+  const exists = await pool.query("SELECT 1 FROM concerns WHERE id = $1 AND record_type = 'concern'", [concernId]);
   if (exists.rowCount === 0) return null;
   await pool.query(
     `INSERT INTO votes (user_id, concern_id, vote_type) VALUES ($1, $2, $3)
@@ -32,7 +32,7 @@ async function setVote(concernId, userId, vote) {
 }
 
 async function removeVote(concernId, userId) {
-  const exists = await pool.query('SELECT 1 FROM concerns WHERE id = $1', [concernId]);
+  const exists = await pool.query("SELECT 1 FROM concerns WHERE id = $1 AND record_type = 'concern'", [concernId]);
   if (exists.rowCount === 0) return null;
   await pool.query('DELETE FROM votes WHERE concern_id = $1 AND user_id = $2', [concernId, userId]);
   return getVoteSummary(concernId, userId);

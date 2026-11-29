@@ -1,5 +1,5 @@
 const pool = require('../config/db');
-const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatches');
+const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
 
 function getReportTimeZone() {
   return (process.env.REPORTS_TIMEZONE || 'Asia/Manila').trim();
@@ -19,7 +19,7 @@ const SORT_EXPRESSIONS = Object.freeze({
 });
 
 function buildReportFilters({ search, category, status, dateFrom, dateTo }, values = []) {
-  const conditions = [];
+  const conditions = ["c.record_type = 'report'"];
 
   if (search) {
     values.push(`%${escapeLike(search)}%`);
@@ -79,7 +79,7 @@ async function getReports(filters) {
             json_build_object('upvotes', COALESCE(v.upvotes, 0)::int, 'downvotes', COALESCE(v.downvotes, 0)::int, 'total', COALESCE(v.total_votes, 0)::int) AS vote_breakdown
      FROM concerns c
      ${VOTES_JOIN}
-     ${matchedReportsJoinSql('c')}
+     ${reportMatchesJoinSql('c')}
      ${whereSql}
      ORDER BY ${SORT_EXPRESSIONS[sortBy]} ${sortOrder.toUpperCase()}, c.id DESC
      LIMIT $${queryValues.length - 1} OFFSET $${queryValues.length}`,
@@ -113,7 +113,7 @@ async function getReportBatch(filters, afterId, batchSize) {
             json_build_object('upvotes', COALESCE(v.upvotes, 0)::int, 'downvotes', COALESCE(v.downvotes, 0)::int, 'total', COALESCE(v.total_votes, 0)::int) AS vote_breakdown
      FROM concerns c
      ${VOTES_JOIN}
-     ${matchedReportsJoinSql('c')}
+     ${reportMatchesJoinSql('c')}
      ${whereSql}
      ${keysetSql}
      ORDER BY c.id DESC

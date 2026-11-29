@@ -4,7 +4,7 @@ const {
 } = require('../validators/concernValidator');
 
 const {
-  createConcernSubmission,
+  createReportSubmission,
   getConcerns,
   getConcernDetail,
   removeUploadedFiles,
@@ -39,7 +39,7 @@ async function listConcerns(request, response) {
   }
 }
 
-async function createConcern(request, response) {
+async function createReport(request, response) {
   const validation = validateConcernPayload(request.body);
   if (!validation.valid) {
     await removeUploadedFiles(request.files);
@@ -47,16 +47,16 @@ async function createConcern(request, response) {
   }
 
   try {
-    const result = await createConcernSubmission({
+    const result = await createReportSubmission({
       ...validation.value,
       userId: Number(request.user.id),
       files: request.files || [],
     });
-    return response.status(201).json(result);
+    return response.status(201).json({ report: result.concern, attachments: result.attachments });
   } catch (error) {
-    console.error('Concern submission failed:', error);
-    return response.status(500).json({ error: 'Unable to submit concern' });
+    console.error('Report submission failed:', error);
+    return response.status(500).json({ error: 'Unable to submit report' });
   }
 }
 
-module.exports = { createConcern, listConcerns, showConcern };
+module.exports = { createReport, listConcerns, showConcern };

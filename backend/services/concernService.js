@@ -4,7 +4,7 @@ const pool = require('../config/db');
 const { uploadDirectory } = require('../middleware/concernUpload');
 
 function buildConcernFilters({ search, category, status }) {
-  const conditions = [];
+  const conditions = ["c.record_type = 'concern'"];
   const values = [];
 
   if (search) {
@@ -85,7 +85,7 @@ async function getConcernDetail(concernId, userId) {
        FROM votes WHERE concern_id = c.id
      ) v ON TRUE
      LEFT JOIN votes uv ON uv.concern_id = c.id AND uv.user_id = $2
-     WHERE c.id = $1`, [concernId, userId],
+     WHERE c.id = $1 AND c.record_type = 'concern'`, [concernId, userId],
   );
   if (concernResult.rowCount === 0) return null;
   const [attachments, responses] = await Promise.all([
@@ -104,13 +104,13 @@ async function getConcernDetail(concernId, userId) {
   };
 }
 
-async function createConcernSubmission({ category, title, description, userId, files }) {
+async function createReportSubmission({ category, title, description, userId, files }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
     const concernResult = await client.query(
-      `INSERT INTO concerns (category, title, description)
-       VALUES ($1, $2, $3)
+      `INSERT INTO concerns (category, title, description, record_type)
+       VALUES ($1, $2, $3, 'report')
        RETURNING id, category, title, description, status, created_at`,
       [category, title, description],
     );
@@ -147,4 +147,4 @@ async function createConcernSubmission({ category, title, description, userId, f
   }
 }
 
-module.exports = { createConcernSubmission, getConcerns, getConcernDetail, removeUploadedFiles };
+module.exports = { createReportSubmission, getConcerns, getConcernDetail, removeUploadedFiles };

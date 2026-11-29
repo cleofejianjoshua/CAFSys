@@ -9,4 +9,13 @@ function matchedReportsJoinSql(alias) {
   ) m ON TRUE`;
 }
 
-module.exports = { MATCHED_COUNT_COLUMN, matchedReportsJoinSql };
+function reportMatchesJoinSql(alias) {
+  return `LEFT JOIN LATERAL (
+    SELECT COUNT(*)::int AS matched_count,
+           COALESCE(array_agg(cm.concern_id ORDER BY cm.concern_id), ARRAY[]::bigint[]) AS matching_concern_ids,
+           COALESCE(array_agg(${alias}.id ORDER BY ${alias}.id), ARRAY[]::bigint[]) AS matching_report_ids
+    FROM concern_matches cm WHERE cm.matched_concern_id = ${alias}.id
+  ) m ON TRUE`;
+}
+
+module.exports = { MATCHED_COUNT_COLUMN, matchedReportsJoinSql, reportMatchesJoinSql };

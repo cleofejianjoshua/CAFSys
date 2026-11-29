@@ -100,6 +100,10 @@ async function notifyConcernFollowers({ concernId, type, messagePrefix, messageS
        SELECT concern_id, user_id FROM concern_submissions
        UNION
        SELECT concern_id, user_id FROM votes
+       UNION
+       SELECT cm.concern_id, cs.user_id
+       FROM concern_matches cm
+       JOIN concern_submissions cs ON cs.concern_id = cm.matched_concern_id
      ) f ON f.concern_id = c.id
      WHERE c.id = $1`,
     [concernId, messagePrefix, messageSuffix, type],

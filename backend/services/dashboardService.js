@@ -7,12 +7,14 @@ const STATS_SQL = `
          COUNT(*) FILTER (WHERE status = 'Ongoing')::int AS ongoing,
          COUNT(*) FILTER (WHERE status = 'Resolved')::int AS resolved,
          COUNT(*) FILTER (WHERE status = 'Overdue')::int AS overdue
-  FROM concerns`;
+  FROM concerns
+  WHERE record_type = 'concern'`;
 
 const RECENT_SQL = `
   WITH recent AS (
     SELECT id, category, title, status, created_at
     FROM concerns
+    WHERE record_type = 'concern'
     ORDER BY created_at DESC, id DESC
     LIMIT $1
   )

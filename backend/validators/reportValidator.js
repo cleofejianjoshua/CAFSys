@@ -8,6 +8,7 @@ const VALID_SORT_DIRECTIONS = new Set(['asc', 'desc']);
 const SUPPORTED_KEYS = [
   'search', 'q', 'category', 'status', 'dateFrom', 'dateTo', 'sortBy', 'sortOrder', 'page', 'limit',
 ];
+const MAX_REPORTS_PER_CONCERN = 100;
 
 function single(query, key) {
   return typeof query[key] === 'string' ? query[key].trim() : undefined;
@@ -88,4 +89,33 @@ function validateReportQuery(query = {}) {
   };
 }
 
-module.exports = { validateReportQuery };
+function validateCreateConcernPayload(body = {}) {
+  const reportIds = Array.isArray(body.reportIds)
+    ? body.reportIds
+    : Array.isArray(body.report_ids) ? body.report_ids : [];
+  const ids = reportIds.map((id) => typeof id === 'number' ? id : String(id).trim());
+  if (!ids.length || ids.length > MAX_REPORTS_PER_CONCERN || ids.some((id) => !/^\d+$/.test(String(id)) || Number(id) < 1)) {
+    return { valid: false, error: `reportIds must contain between 1 and ${MAX_REPORTS_PER_CONCERN} positive integers` };
+  }
+  const uniqueIds = [...new Set(ids.map(Number))];
+  if (uniqueIds.length !== ids.length) {
+    return { valid: false, error: 'reportIds must not contain duplicates' };
+  }
+
+  const optional = (key) => typeof body[key] === 'string' ? body[key].trim() : undefined;
+  const category = optional('category');
+  const title = optional('title');
+  const description = optional('description');
+  if (category !== undefined && (!category || category.length > MAX_CATEGORY_LENGTH)) {
+    return { valid: false, error: `category must be between 1 and ${MAX_CATEGORY_LENGTH} characters` };
+  }
+  if (title !== undefined && (title.length < 5 || title.length > 150)) {
+    return { valid: false, error: 'title must be between 5 and 150 characters' };
+  }
+  if (description !== undefined && (description.length < 20 || description.length > 5000)) {
+    return { valid: false, error: 'description must be between 20 and 5000 characters' };
+  }
+  return { valid: true, value: { reportIds: uniqueIds, category, title, description } };
+}
+
+module.exports = { validateReportQuery, validateCreateConcernPayload };

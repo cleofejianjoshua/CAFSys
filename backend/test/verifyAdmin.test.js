@@ -93,7 +93,10 @@ test('verifyAdmin attaches an active admin payload and calls next', async () => 
 });
 
 test('admin router applies verifyAdmin before administrative handlers', () => {
-  assert.equal(adminRouter.stack[0].handle, verifyAdmin);
+  assert.equal(adminRouter.stack.at(-1).handle, verifyAdmin);
+  for (const layer of adminRouter.stack.slice(0, -1)) {
+    assert.equal(layer.handle.stack[0].handle, verifyAdmin);
+  }
 });
 
 test('student middleware remains separate from admin permissions', async () => {

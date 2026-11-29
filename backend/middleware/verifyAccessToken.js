@@ -7,6 +7,7 @@ function unauthorized(response, message) {
 
 function verifyAccessToken(requiredRole, roleErrorMessage) {
   return function verifyRole(request, response, next) {
+    const roleLabel = requiredRole || 'user';
     const authorization = request.get('authorization');
     const bearerMatch = authorization && authorization.match(/^Bearer\s+(\S+)$/i);
 
@@ -15,7 +16,7 @@ function verifyAccessToken(requiredRole, roleErrorMessage) {
     }
 
     if (!process.env.JWT_SECRET) {
-      console.error(`${requiredRole} authentication failed: JWT_SECRET is not configured`);
+      console.error(`${roleLabel} authentication failed: JWT_SECRET is not configured`);
       return response.status(500).json({ error: 'Authentication is unavailable' });
     }
 
@@ -26,7 +27,7 @@ function verifyAccessToken(requiredRole, roleErrorMessage) {
       if (error.name === 'JsonWebTokenError' || error.name === 'TokenExpiredError') {
         return unauthorized(response, 'Invalid or expired access token');
       }
-      console.error(`${requiredRole} token verification failed:`, error);
+      console.error(`${roleLabel} token verification failed:`, error);
       return response.status(500).json({ error: 'Unable to verify access token' });
     }
 
@@ -53,14 +54,14 @@ function verifyAccessToken(requiredRole, roleErrorMessage) {
         return unauthorized(response, 'Invalid or revoked access token');
       }
 
-      if (payload.role !== requiredRole) {
+      if (requiredRole && payload.role !== requiredRole) {
         return response.status(403).json({ error: roleErrorMessage });
       }
 
       request.user = payload;
       return next();
     }).catch((error) => {
-      console.error(`${requiredRole} access-token lookup failed:`, error);
+      console.error(`${roleLabel} access-token lookup failed:`, error);
       return response.status(500).json({ error: 'Unable to verify access token' });
     });
   };

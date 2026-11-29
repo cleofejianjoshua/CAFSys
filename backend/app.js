@@ -4,6 +4,9 @@ const express = require('express');
 const pool = require('./config/db');
 const authRoutes = require('./routes/auth');
 const concernRoutes = require('./routes/concerns');
+const feedbackRoutes = require('./routes/feedback');
+const evaluationRoutes = require('./routes/evaluationRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/admin');
 
 const app = express();
@@ -39,6 +42,12 @@ app.use('/api/auth', authRoutes);
 app.use('/auth', authRoutes);
 app.use('/api/concerns', concernRoutes);
 app.use('/concerns', concernRoutes);
+app.use('/api/feedback', feedbackRoutes);
+app.use('/feedback', feedbackRoutes);
+app.use('/api/evaluations', evaluationRoutes);
+app.use('/evaluations', evaluationRoutes);
+app.use('/api/notifications', notificationRoutes);
+app.use('/notifications', notificationRoutes);
 app.use('/api/admin', adminRoutes);
 app.use('/admin', adminRoutes);
 

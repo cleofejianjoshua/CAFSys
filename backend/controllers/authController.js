@@ -69,4 +69,14 @@ async function logout(request, response) {
   }
 }
 
-module.exports = { register, login, logout };
+function currentUser(request, response) {
+  return response.status(200).json({
+    user: {
+      id: Number(request.user.id),
+      email: request.user.email,
+      role: request.user.role,
+    },
+  });
+}
+
+module.exports = { register, login, logout, currentUser };

@@ -5,8 +5,8 @@ function validateConcernId(params = {}) {
   const text = typeof params.id === 'string' ? params.id : '';
   const id = Number(text);
   if ((/^\d+$/.test(text) && Number.isSafeInteger(id) && id > 0)
-    || /^C\d{5,}$/i.test(text)) {
-    return { valid: true, value: { concernId: /^C/i.test(text) ? text.toUpperCase() : text } };
+    || /^C-\d{5,}$/i.test(text)) {
+    return { valid: true, value: { concernId: /^C-/i.test(text) ? text.toUpperCase() : text } };
   }
   return { valid: false, error: 'Concern id must be a positive integer or formatted concern ID' };
 }

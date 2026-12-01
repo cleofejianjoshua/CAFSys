@@ -96,11 +96,11 @@ function validateCreateConcernPayload(body = {}) {
   const ids = reportIds.map((id) => String(id).trim());
   if (!ids.length || ids.length > MAX_REPORTS_PER_CONCERN || ids.some((id) => {
     const numeric = /^\d+$/.test(id) && Number(id) > 0;
-    return !numeric && !/^R\d{5,}$/i.test(id);
+    return !numeric && !/^R-\d{5,}$/i.test(id);
   })) {
     return { valid: false, error: `reportIds must contain between 1 and ${MAX_REPORTS_PER_CONCERN} valid report IDs` };
   }
-  const uniqueIds = [...new Set(ids.map((id) => /^R/i.test(id) ? id.toUpperCase() : id))];
+  const uniqueIds = [...new Set(ids.map((id) => /^R-/i.test(id) ? id.toUpperCase() : id))];
   if (uniqueIds.length !== ids.length) {
     return { valid: false, error: 'reportIds must not contain duplicates' };
   }

@@ -16,7 +16,7 @@ WITH numbered AS (
   FROM users
 )
 UPDATE users u
-SET public_id = 'U' || LPAD(numbered.number::text, 5, '0')
+  SET public_id = 'U-' || LPAD(numbered.number::text, 5, '0')
 FROM numbered
 WHERE u.id = numbered.id;
 
@@ -27,8 +27,8 @@ WITH numbered AS (
 )
 UPDATE concerns c
 SET public_id = CASE numbered.record_type
-  WHEN 'report' THEN 'R' || LPAD(numbered.number::text, 5, '0')
-  WHEN 'concern' THEN 'C' || LPAD(numbered.number::text, 5, '0')
+  WHEN 'report' THEN 'R-' || LPAD(numbered.number::text, 5, '0')
+  WHEN 'concern' THEN 'C-' || LPAD(numbered.number::text, 5, '0')
 END
 FROM numbered
 WHERE c.id = numbered.id;
@@ -38,7 +38,7 @@ WITH numbered AS (
   FROM teachers
 )
 UPDATE teachers t
-SET public_id = 'T' || LPAD(numbered.number::text, 5, '0')
+SET public_id = 'T-' || LPAD(numbered.number::text, 5, '0')
 FROM numbered
 WHERE t.id = numbered.id;
 
@@ -47,15 +47,15 @@ WITH numbered AS (
   FROM evaluations
 )
 UPDATE evaluations e
-SET public_id = 'E' || LPAD(numbered.number::text, 5, '0')
+SET public_id = 'E-' || LPAD(numbered.number::text, 5, '0')
 FROM numbered
 WHERE e.id = numbered.id;
 
-SELECT setval('user_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 2), '')::bigint) FROM users), 1), EXISTS (SELECT 1 FROM users));
-SELECT setval('report_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 2), '')::bigint) FROM concerns WHERE record_type = 'report'), 1), EXISTS (SELECT 1 FROM concerns WHERE record_type = 'report'));
-SELECT setval('concern_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 2), '')::bigint) FROM concerns WHERE record_type = 'concern'), 1), EXISTS (SELECT 1 FROM concerns WHERE record_type = 'concern'));
-SELECT setval('teacher_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 2), '')::bigint) FROM teachers), 1), EXISTS (SELECT 1 FROM teachers));
-SELECT setval('evaluation_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 2), '')::bigint) FROM evaluations), 1), EXISTS (SELECT 1 FROM evaluations));
+SELECT setval('user_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 3), '')::bigint) FROM users), 1), EXISTS (SELECT 1 FROM users));
+SELECT setval('report_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 3), '')::bigint) FROM concerns WHERE record_type = 'report'), 1), EXISTS (SELECT 1 FROM concerns WHERE record_type = 'report'));
+SELECT setval('concern_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 3), '')::bigint) FROM concerns WHERE record_type = 'concern'), 1), EXISTS (SELECT 1 FROM concerns WHERE record_type = 'concern'));
+SELECT setval('teacher_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 3), '')::bigint) FROM teachers), 1), EXISTS (SELECT 1 FROM teachers));
+SELECT setval('evaluation_public_id_seq', COALESCE((SELECT MAX(NULLIF(SUBSTRING(public_id FROM 3), '')::bigint) FROM evaluations), 1), EXISTS (SELECT 1 FROM evaluations));
 
 CREATE OR REPLACE FUNCTION assign_public_id()
 RETURNS TRIGGER
@@ -64,15 +64,15 @@ AS $$
 BEGIN
   IF NEW.public_id IS NULL THEN
     IF TG_TABLE_NAME = 'users' THEN
-      NEW.public_id := 'U' || LPAD(nextval('user_public_id_seq')::text, 5, '0');
+      NEW.public_id := 'U-' || LPAD(nextval('user_public_id_seq')::text, 5, '0');
     ELSIF TG_TABLE_NAME = 'teachers' THEN
-      NEW.public_id := 'T' || LPAD(nextval('teacher_public_id_seq')::text, 5, '0');
+      NEW.public_id := 'T-' || LPAD(nextval('teacher_public_id_seq')::text, 5, '0');
     ELSIF TG_TABLE_NAME = 'evaluations' THEN
-      NEW.public_id := 'E' || LPAD(nextval('evaluation_public_id_seq')::text, 5, '0');
+      NEW.public_id := 'E-' || LPAD(nextval('evaluation_public_id_seq')::text, 5, '0');
     ELSIF NEW.record_type = 'report' THEN
-      NEW.public_id := 'R' || LPAD(nextval('report_public_id_seq')::text, 5, '0');
+      NEW.public_id := 'R-' || LPAD(nextval('report_public_id_seq')::text, 5, '0');
     ELSE
-      NEW.public_id := 'C' || LPAD(nextval('concern_public_id_seq')::text, 5, '0');
+      NEW.public_id := 'C-' || LPAD(nextval('concern_public_id_seq')::text, 5, '0');
     END IF;
   END IF;
   RETURN NEW;

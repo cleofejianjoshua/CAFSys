@@ -31,7 +31,7 @@ async function listConcerns(request, response) {
   }
 
   try {
-    const result = await getConcerns(validation.value);
+    const result = await getConcerns(validation.value, Number(request.user.id));
     return response.status(200).json(result);
   } catch (error) {
     console.error('Concern listing failed:', error);

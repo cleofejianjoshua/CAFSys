@@ -26,7 +26,7 @@ function buildConcernFilters({ search, category, status }) {
   };
 }
 
-async function getConcerns({ search, category, status, sortBy, sortOrder, page, limit }) {
+async function getConcerns({ search, category, status, sortBy, sortOrder, page, limit }, userId) {
   const { whereSql, values } = buildConcernFilters({ search, category, status });
   const countResult = await pool.query(
     `SELECT COUNT(*)::int AS total FROM concerns c ${whereSql}`,
@@ -34,18 +34,27 @@ async function getConcerns({ search, category, status, sortBy, sortOrder, page, 
   );
   const total = countResult.rows[0].total;
   const offset = (page - 1) * limit;
-  const sortExpression = sortBy === 'total_votes' ? 'COALESCE(v.total_votes, 0)' : 'c.created_at';
-  const queryValues = [...values, limit, offset];
+  const sortExpression = sortBy === 'total_votes' ? 'COALESCE(v.vote_score, 0)' : 'c.created_at';
+  const userIdParameter = values.length + 1;
+  const queryValues = [...values, userId, limit, offset];
 
   const result = await pool.query(
     `SELECT c.id, c.category, c.title, c.description, c.status, c.created_at,
-            COALESCE(v.total_votes, 0)::int AS total_votes
+            COALESCE(v.upvotes, 0)::int AS upvotes,
+            COALESCE(v.downvotes, 0)::int AS downvotes,
+            COALESCE(v.vote_score, 0)::int AS total_votes,
+            uv.vote_type AS current_user_vote
      FROM concerns c
      LEFT JOIN (
-       SELECT concern_id, COUNT(*) AS total_votes
+       SELECT concern_id,
+              COUNT(*) FILTER (WHERE vote_type = 'upvote') AS upvotes,
+              COUNT(*) FILTER (WHERE vote_type = 'downvote') AS downvotes,
+              COUNT(*) FILTER (WHERE vote_type = 'upvote')
+                - COUNT(*) FILTER (WHERE vote_type = 'downvote') AS vote_score
        FROM votes
        GROUP BY concern_id
      ) v ON v.concern_id = c.id
+     LEFT JOIN votes uv ON uv.concern_id = c.id AND uv.user_id = $${userIdParameter}
      ${whereSql}
      ORDER BY ${sortExpression} ${sortOrder.toUpperCase()}, c.id DESC
      LIMIT $${queryValues.length - 1} OFFSET $${queryValues.length}`,

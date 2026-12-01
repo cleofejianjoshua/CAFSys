@@ -52,7 +52,7 @@ async function getTeachers({ userId, search, department, page, limit }) {
 
   const [list, total, departments] = await Promise.all([
     pool.query(
-      `SELECT t.id, t.name, t.department,
+      `SELECT t.id, t.public_id, t.name, t.department,
               EXISTS (
                 SELECT 1 FROM evaluation_submissions s
                 WHERE s.teacher_id = t.id AND s.user_id = $${userIndex} AND s.cycle = $${cycleIndex}
@@ -76,12 +76,64 @@ async function getTeachers({ userId, search, department, page, limit }) {
   };
 }
 
+async function getAdminTeacherEvaluations({ search, department, page, limit }) {
+  const cycle = getCurrentCycle();
+  const conditions = ['t.is_active = TRUE'];
+  const values = [cycle];
+
+  if (search) {
+    values.push(`%${escapeLike(search)}%`);
+    conditions.push(`t.name ILIKE $${values.length} ESCAPE '\\'`);
+  }
+  if (department !== undefined) {
+    values.push(department);
+    conditions.push(`LOWER(t.department) = LOWER($${values.length})`);
+  }
+
+  const whereSql = `WHERE ${conditions.join(' AND ')}`;
+  const totalWhereSql = whereSql.replace(/\$(\d+)/g, (_match, index) => `$${Number(index) - 1}`);
+  const offset = (page - 1) * limit;
+  const listValues = [...values, limit, offset];
+  const limitIndex = listValues.length - 1;
+  const offsetIndex = listValues.length;
+
+  const [list, total, departments] = await Promise.all([
+    pool.query(
+      `SELECT t.public_id AS teacher_id,
+              t.name AS teacher_name,
+              COUNT(e.id)::int AS responses,
+              MIN(e.created_at) AS date_submitted,
+              MAX(e.created_at) AS latest_submission,
+              ROUND(AVG(er.rating)::numeric, 2)::float AS avg_rating
+       FROM teachers t
+       LEFT JOIN evaluations e
+         ON e.teacher_id = t.id AND e.cycle = $1
+       LEFT JOIN evaluation_ratings er ON er.evaluation_id = e.id
+       ${whereSql}
+       GROUP BY t.id, t.name
+       ORDER BY t.name, t.id
+       LIMIT $${limitIndex} OFFSET $${offsetIndex}`,
+      listValues,
+    ),
+    pool.query(`SELECT COUNT(*)::int AS total FROM teachers t ${totalWhereSql}`, values.slice(1)),
+    pool.query('SELECT DISTINCT department FROM teachers WHERE is_active = TRUE ORDER BY department'),
+  ]);
+
+  const totalCount = total.rows[0].total;
+  return {
+    cycle,
+    teachers: list.rows,
+    departments: departments.rows.map((row) => row.department),
+    pagination: { page, limit, total: totalCount, totalPages: Math.ceil(totalCount / limit) },
+  };
+}
+
 async function createTeacher({ name, department }) {
   try {
     const result = await pool.query(
       `INSERT INTO teachers (name, department)
        VALUES ($1, $2)
-       RETURNING id, name, department, is_active`,
+       RETURNING id, public_id, name, department, is_active`,
       [name, department],
     );
     return result.rows[0];
@@ -100,7 +152,7 @@ async function submitEvaluation({ userId, teacherId, ratings, comment }) {
     await client.query('BEGIN');
 
     const teacher = await client.query(
-      'SELECT id FROM teachers WHERE id = $1 AND is_active = TRUE',
+      'SELECT id, public_id FROM teachers WHERE (public_id = $1 OR id::text = $1) AND is_active = TRUE',
       [teacherId],
     );
     if (teacher.rowCount === 0) {
@@ -118,7 +170,7 @@ async function submitEvaluation({ userId, teacherId, ratings, comment }) {
     try {
       await client.query(
         'INSERT INTO evaluation_submissions (user_id, teacher_id, cycle) VALUES ($1, $2, $3)',
-        [userId, teacherId, cycle],
+        [userId, teacher.rows[0].id, cycle],
       );
     } catch (error) {
       if (error.code === '23505') {
@@ -128,8 +180,8 @@ async function submitEvaluation({ userId, teacherId, ratings, comment }) {
     }
 
     const evaluation = await client.query(
-      'INSERT INTO evaluations (teacher_id, cycle, comment) VALUES ($1, $2, $3) RETURNING id',
-      [teacherId, cycle, comment],
+      'INSERT INTO evaluations (teacher_id, cycle, comment) VALUES ($1, $2, $3) RETURNING id, public_id',
+      [teacher.rows[0].id, cycle, comment],
     );
 
     await client.query(
@@ -144,7 +196,12 @@ async function submitEvaluation({ userId, teacherId, ratings, comment }) {
     );
 
     await client.query('COMMIT');
-    return { submitted: true, teacherId, cycle };
+    return {
+      submitted: true,
+      teacherId: teacher.rows[0].public_id,
+      evaluationId: evaluation.rows[0].public_id,
+      cycle,
+    };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -158,6 +215,7 @@ module.exports = {
   getCurrentCycle,
   getCriteria,
   getTeachers,
+  getAdminTeacherEvaluations,
   createTeacher,
   submitEvaluation,
 };

@@ -13,11 +13,12 @@ async function createConcernFromReports({ reportIds, category, title, descriptio
   try {
     await client.query('BEGIN');
     const reports = await client.query(
-      `SELECT id, category, title, description
+      `SELECT id, public_id, category, title, description
        FROM concerns
-       WHERE record_type = 'report' AND id = ANY($1::bigint[])
+       WHERE record_type = 'report'
+         AND (public_id = ANY($1::text[]) OR id::text = ANY($1::text[]))
        FOR UPDATE`,
-      [reportIds],
+        [reportIds],
     );
     if (reports.rowCount !== reportIds.length) {
       throw new ReportPromotionError(404, 'One or more reports were not found or were already promoted');
@@ -27,7 +28,7 @@ async function createConcernFromReports({ reportIds, category, title, descriptio
     const concernResult = await client.query(
       `INSERT INTO concerns (category, title, description, record_type)
        VALUES ($1, $2, $3, 'concern')
-       RETURNING id, category, title, description, status, created_at`,
+       RETURNING id, public_id, category, title, description, status, created_at`,
       [category || source.category, title || source.title, description || source.description],
     );
     const concern = concernResult.rows[0];

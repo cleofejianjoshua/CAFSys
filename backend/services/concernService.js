@@ -39,7 +39,7 @@ async function getConcerns({ search, category, status, sortBy, sortOrder, page, 
   const queryValues = [...values, userId, limit, offset];
 
   const result = await pool.query(
-    `SELECT c.id, c.category, c.title, c.description, c.status, c.created_at,
+    `SELECT c.id, c.public_id, c.category, c.title, c.description, c.status, c.created_at,
             COALESCE(v.upvotes, 0)::int AS upvotes,
             COALESCE(v.downvotes, 0)::int AS downvotes,
             COALESCE(v.vote_score, 0)::int AS total_votes,
@@ -81,7 +81,7 @@ async function removeUploadedFiles(files = []) {
 
 async function getConcernDetail(concernId, userId) {
   const concernResult = await pool.query(
-    `SELECT c.id, c.category, c.title, c.description, c.status, c.created_at, c.updated_at,
+    `SELECT c.id, c.public_id, c.category, c.title, c.description, c.status, c.created_at, c.updated_at,
             COALESCE(v.upvotes, 0)::int AS upvotes,
             COALESCE(v.downvotes, 0)::int AS downvotes,
             COALESCE(v.total_votes, 0)::int AS total_votes,
@@ -94,12 +94,12 @@ async function getConcernDetail(concernId, userId) {
        FROM votes WHERE concern_id = c.id
      ) v ON TRUE
      LEFT JOIN votes uv ON uv.concern_id = c.id AND uv.user_id = $2
-     WHERE c.id = $1 AND c.record_type = 'concern'`, [concernId, userId],
+     WHERE (c.public_id = $1 OR c.id::text = $1) AND c.record_type = 'concern'`, [concernId, userId],
   );
   if (concernResult.rowCount === 0) return null;
   const [attachments, responses] = await Promise.all([
-    pool.query(`SELECT id, original_name, mime_type, size_bytes, created_at FROM concern_attachments WHERE concern_id = $1 ORDER BY id`, [concernId]),
-    pool.query(`SELECT id, response_text, previous_status, new_status, created_at FROM admin_responses WHERE concern_id = $1 ORDER BY created_at DESC, id DESC`, [concernId]),
+    pool.query(`SELECT id, original_name, mime_type, size_bytes, created_at FROM concern_attachments WHERE concern_id = $1 ORDER BY id`, [concern.id]),
+    pool.query(`SELECT id, response_text, previous_status, new_status, created_at FROM admin_responses WHERE concern_id = $1 ORDER BY created_at DESC, id DESC`, [concern.id]),
   ]);
   const concern = concernResult.rows[0];
   return {
@@ -120,7 +120,7 @@ async function createReportSubmission({ category, title, description, userId, fi
     const concernResult = await client.query(
       `INSERT INTO concerns (category, title, description, record_type)
        VALUES ($1, $2, $3, 'report')
-       RETURNING id, category, title, description, status, created_at`,
+       RETURNING id, public_id, category, title, description, status, created_at`,
       [category, title, description],
     );
     const concern = concernResult.rows[0];

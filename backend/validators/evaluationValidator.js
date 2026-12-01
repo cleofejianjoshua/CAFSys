@@ -16,7 +16,8 @@ function parsePositiveInteger(value, fallback, maximum = Number.MAX_SAFE_INTEGER
 
 function normalizeId(raw) {
   const text = typeof raw === 'number' ? String(raw) : raw;
-  if (typeof text !== 'string' || !/^\d+$/.test(text)) return null;
+  if (typeof text !== 'string' || (!/^\d+$/.test(text) && !/^T\d{5,}$/i.test(text))) return null;
+  if (/^T/i.test(text)) return text.toUpperCase();
   const number = Number(text);
   return Number.isSafeInteger(number) && number >= 1 ? String(number) : null;
 }

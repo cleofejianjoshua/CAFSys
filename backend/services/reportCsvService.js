@@ -1,7 +1,7 @@
 const { getReportBatch } = require('./reportService');
 
 const COLUMNS = [
-  ['ID', 'id'],
+  ['ID', 'public_id'],
   ['Category', 'category'],
   ['Title', 'title'],
   ['Status', 'status'],

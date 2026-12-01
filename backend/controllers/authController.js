@@ -9,6 +9,7 @@ const {
 function publicUser(user) {
   return {
     id: user.id,
+    publicId: user.public_id,
     email: user.email,
     role: user.role,
     studentId: user.student_id ?? user.studentId,
@@ -84,6 +85,7 @@ function currentUser(request, response) {
   return response.status(200).json({
     user: {
       id: Number(request.user.id),
+      publicId: request.user.publicId,
       email: request.user.email,
       role: request.user.role,
       studentId: request.user.studentId,

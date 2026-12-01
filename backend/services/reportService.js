@@ -69,7 +69,7 @@ async function getReports(filters) {
   const offset = (page - 1) * limit;
   const queryValues = [...values, limit, offset];
   const result = await pool.query(
-    `SELECT c.id, c.category, c.title, c.description, c.status, c.created_at,
+    `SELECT c.id, c.public_id, c.category, c.title, c.description, c.status, c.created_at,
             COALESCE(v.total_votes, 0)::int AS total_votes,
             COALESCE(v.upvotes, 0)::int AS upvotes,
             COALESCE(v.downvotes, 0)::int AS downvotes,
@@ -102,7 +102,7 @@ async function getReportBatch(filters, afterId, batchSize) {
   values.push(getReportTimeZone(), batchSize);
 
   const result = await pool.query(
-    `SELECT c.id, c.category, c.title, c.description, c.status,
+    `SELECT c.id, c.public_id, c.category, c.title, c.description, c.status,
             TO_CHAR(c.created_at AT TIME ZONE $${values.length - 1}, 'YYYY-MM-DD HH24:MI') AS submitted_at,
             COALESCE(v.total_votes, 0)::int AS total_votes,
             COALESCE(v.upvotes, 0)::int AS upvotes,

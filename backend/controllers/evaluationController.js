@@ -7,6 +7,7 @@ const {
   EvaluationError,
   getCriteria,
   getTeachers,
+  getAdminTeacherEvaluations,
   createTeacher,
   submitEvaluation,
 } = require('../services/evaluationService');
@@ -32,6 +33,21 @@ async function listCriteria(_request, response) {
   } catch (error) {
     console.error('Criteria listing failed:', error);
     return response.status(500).json({ error: 'Unable to retrieve evaluation criteria' });
+  }
+}
+
+async function listAdminTeacherEvaluations(request, response) {
+  const validation = validateTeacherQuery(request.query);
+  if (!validation.valid) {
+    return response.status(400).json({ error: validation.error });
+  }
+
+  try {
+    const result = await getAdminTeacherEvaluations(validation.value);
+    return response.status(200).json(result);
+  } catch (error) {
+    console.error('Admin teacher evaluation listing failed:', error);
+    return response.status(500).json({ error: 'Unable to retrieve teacher evaluations' });
   }
 }
 
@@ -70,4 +86,4 @@ async function submit(request, response) {
   }
 }
 
-module.exports = { listTeachers, listCriteria, addTeacher, submit };
+module.exports = { listTeachers, listCriteria, listAdminTeacherEvaluations, addTeacher, submit };

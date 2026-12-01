@@ -12,13 +12,13 @@ const STATS_SQL = `
 
 const RECENT_SQL = `
   WITH recent AS (
-    SELECT id, category, title, status, created_at
+    SELECT id, public_id, category, title, status, created_at
     FROM concerns
     WHERE record_type = 'concern'
     ORDER BY created_at DESC, id DESC
     LIMIT $1
   )
-  SELECT r.id, r.category, r.title, r.status, r.created_at,
+  SELECT r.id, r.public_id, r.category, r.title, r.status, r.created_at,
          COALESCE(v.upvotes, 0)::int AS upvotes,
          COALESCE(v.downvotes, 0)::int AS downvotes,
          COALESCE(v.total_votes, 0)::int AS total_votes,

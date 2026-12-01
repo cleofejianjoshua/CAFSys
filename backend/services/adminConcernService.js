@@ -33,10 +33,10 @@ async function getResponseHistory(concernId, db = pool) {
 
 async function getAdminConcern(concernId) {
   const concernResult = await pool.query(
-    `SELECT c.id, c.category, c.title, c.description, c.status, c.created_at, c.updated_at,
+    `SELECT c.id, c.public_id, c.category, c.title, c.description, c.status, c.created_at, c.updated_at,
             (SELECT COUNT(*) FROM votes v WHERE v.concern_id = c.id)::int AS total_votes
      FROM concerns c
-     WHERE c.id = $1 AND c.record_type = 'concern'`,
+     WHERE (c.public_id = $1 OR c.id::text = $1) AND c.record_type = 'concern'`,
     [concernId],
   );
   if (concernResult.rowCount === 0) return null;
@@ -48,9 +48,9 @@ async function getAdminConcern(concernId) {
        FROM concern_attachments
        WHERE concern_id = $1
        ORDER BY id`,
-      [concernId],
+      [concern.id],
     ),
-    getResponseHistory(concernId),
+    getResponseHistory(concern.id),
   ]);
 
   return {
@@ -67,7 +67,7 @@ async function postResponse({ concernId, adminId, responseText }) {
     await client.query('BEGIN');
 
     const current = await client.query(
-      "SELECT id, status FROM concerns WHERE id = $1 AND record_type = 'concern' FOR UPDATE",
+      "SELECT id, public_id, status FROM concerns WHERE (public_id = $1 OR id::text = $1) AND record_type = 'concern' FOR UPDATE",
       [concernId],
     );
     if (current.rowCount === 0) {
@@ -80,14 +80,14 @@ async function postResponse({ concernId, adminId, responseText }) {
       `INSERT INTO admin_responses (concern_id, admin_id, response_text, previous_status, new_status)
        VALUES ($1, $2, $3, $4, $5)
        RETURNING id, response_text, previous_status, new_status, created_at`,
-      [concernId, adminId, responseText, currentStatus, currentStatus],
+      [current.rows[0].id, adminId, responseText, currentStatus, currentStatus],
     );
 
-    await notifyAdminResponse({ concernId }, client);
+    await notifyAdminResponse({ concernId: current.rows[0].id }, client);
 
     await client.query('COMMIT');
     return {
-      concern: { id: concernId, status: currentStatus },
+      concern: { id: current.rows[0].public_id, status: currentStatus },
       response: inserted.rows[0],
     };
   } catch (error) {
@@ -104,7 +104,7 @@ async function updateStatus({ concernId, status }) {
     await client.query('BEGIN');
 
     const current = await client.query(
-      "SELECT id, status FROM concerns WHERE id = $1 AND record_type = 'concern' FOR UPDATE",
+      "SELECT id, public_id, status FROM concerns WHERE (public_id = $1 OR id::text = $1) AND record_type = 'concern' FOR UPDATE",
       [concernId],
     );
     if (current.rowCount === 0) {
@@ -126,13 +126,13 @@ async function updateStatus({ concernId, status }) {
       `UPDATE concerns
        SET status = $2, updated_at = NOW()
        WHERE id = $1
-       RETURNING id, status, updated_at`,
-      [concernId, status],
+       RETURNING id, public_id, status, updated_at`,
+      [current.rows[0].id, status],
     );
 
-    await notifyStatusChange({ concernId, newStatus: status }, client);
+    await notifyStatusChange({ concernId: current.rows[0].id, newStatus: status }, client);
     await client.query('COMMIT');
-    return { concern: updated.rows[0] };
+    return { concern: { ...updated.rows[0], id: updated.rows[0].public_id } };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

@@ -6,10 +6,11 @@ function validateVote(body = {}) {
 }
 
 function validateId(params = {}) {
-  const id = Number(params.id);
-  return /^\d+$/.test(String(params.id)) && Number.isSafeInteger(id) && id > 0
-    ? { valid: true, value: id }
-    : { valid: false, error: 'Concern id must be a positive integer' };
+  const text = String(params.id);
+  const id = Number(text);
+  return ((/^\d+$/.test(text) && Number.isSafeInteger(id) && id > 0) || /^C\d{5,}$/i.test(text))
+    ? { valid: true, value: /^C/i.test(text) ? text.toUpperCase() : text }
+    : { valid: false, error: 'Concern id must be a positive integer or formatted concern ID' };
 }
 
 module.exports = { validateVote, validateId };

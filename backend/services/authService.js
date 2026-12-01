@@ -15,7 +15,7 @@ async function createUser(email, passwordHash, { studentId, program, yearLevel }
   const result = await pool.query(
     `INSERT INTO users (email, password_hash, student_id, program, year_level)
      VALUES ($1, $2, $3, $4, $5)
-     RETURNING id, email, role, student_id, program, year_level, created_at`,
+    RETURNING id, public_id, email, role, student_id, program, year_level, created_at`,
     [email, passwordHash, studentId, program, yearLevel],
   );
 
@@ -24,7 +24,7 @@ async function createUser(email, passwordHash, { studentId, program, yearLevel }
 
 async function findUserByEmail(email) {
   const result = await pool.query(
-    `SELECT id, email, password_hash, role, student_id, program, year_level
+    `SELECT id, public_id, email, password_hash, role, student_id, program, year_level
      FROM users
      WHERE email = $1`,
     [email],

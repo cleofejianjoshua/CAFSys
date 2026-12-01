@@ -1,11 +1,13 @@
 const {
   validateConcernId,
   validateResponsePayload,
+  validateStatusPayload,
 } = require('../validators/adminConcernValidator');
 const {
   ConcernResponseError,
   getAdminConcern,
   postResponse,
+  updateStatus,
 } = require('../services/adminConcernService');
 
 async function showConcern(request, response) {
@@ -52,4 +54,29 @@ async function respond(request, response) {
   }
 }
 
-module.exports = { showConcern, respond };
+async function changeStatus(request, response) {
+  const id = validateConcernId(request.params);
+  if (!id.valid) {
+    return response.status(400).json({ error: id.error });
+  }
+  const payload = validateStatusPayload(request.body || {});
+  if (!payload.valid) {
+    return response.status(400).json({ error: payload.error });
+  }
+
+  try {
+    const result = await updateStatus({
+      concernId: id.value.concernId,
+      ...payload.value,
+    });
+    return response.status(200).json(result);
+  } catch (error) {
+    if (error instanceof ConcernResponseError) {
+      return response.status(error.status).json({ error: error.message });
+    }
+    console.error('Concern status update failed:', error);
+    return response.status(500).json({ error: 'Unable to update concern status' });
+  }
+}
+
+module.exports = { showConcern, respond, changeStatus };

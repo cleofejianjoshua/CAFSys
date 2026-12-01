@@ -61,7 +61,44 @@ async function getAdminConcern(concernId) {
   };
 }
 
-async function postResponse({ concernId, adminId, responseText, status }) {
+async function postResponse({ concernId, adminId, responseText }) {
+  const client = await pool.connect();
+  try {
+    await client.query('BEGIN');
+
+    const current = await client.query(
+      "SELECT id, status FROM concerns WHERE id = $1 AND record_type = 'concern' FOR UPDATE",
+      [concernId],
+    );
+    if (current.rowCount === 0) {
+      throw new ConcernResponseError(404, 'Concern not found');
+    }
+
+    const currentStatus = current.rows[0].status;
+
+    const inserted = await client.query(
+      `INSERT INTO admin_responses (concern_id, admin_id, response_text, previous_status, new_status)
+       VALUES ($1, $2, $3, $4, $5)
+       RETURNING id, response_text, previous_status, new_status, created_at`,
+      [concernId, adminId, responseText, currentStatus, currentStatus],
+    );
+
+    await notifyAdminResponse({ concernId }, client);
+
+    await client.query('COMMIT');
+    return {
+      concern: { id: concernId, status: currentStatus },
+      response: inserted.rows[0],
+    };
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+async function updateStatus({ concernId, status }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -75,13 +112,13 @@ async function postResponse({ concernId, adminId, responseText, status }) {
     }
 
     const previousStatus = current.rows[0].status;
-    const newStatus = status === undefined ? previousStatus : status;
-    const changed = newStatus !== previousStatus;
-
-    if (changed && !allowedStatusesFor(previousStatus).includes(newStatus)) {
+    if (status === previousStatus) {
+      throw new ConcernResponseError(409, `Concern is already ${status}`);
+    }
+    if (!allowedStatusesFor(previousStatus).includes(status)) {
       throw new ConcernResponseError(
         409,
-        `A concern that is ${previousStatus} cannot be changed to ${newStatus}`,
+        `A concern that is ${previousStatus} cannot be changed to ${status}`,
       );
     }
 
@@ -90,23 +127,12 @@ async function postResponse({ concernId, adminId, responseText, status }) {
        SET status = $2, updated_at = NOW()
        WHERE id = $1
        RETURNING id, status, updated_at`,
-      [concernId, newStatus],
+      [concernId, status],
     );
 
-    const inserted = await client.query(
-      `INSERT INTO admin_responses (concern_id, admin_id, response_text, previous_status, new_status)
-       VALUES ($1, $2, $3, $4, $5)
-       RETURNING id, response_text, previous_status, new_status, created_at`,
-      [concernId, adminId, responseText, previousStatus, newStatus],
-    );
-
-    if (changed) {
-      await notifyStatusChange({ concernId, newStatus }, client);
-    }
-    await notifyAdminResponse({ concernId }, client);
-
+    await notifyStatusChange({ concernId, newStatus: status }, client);
     await client.query('COMMIT');
-    return { concern: updated.rows[0], response: inserted.rows[0] };
+    return { concern: updated.rows[0] };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;
@@ -122,4 +148,5 @@ module.exports = {
   getResponseHistory,
   getAdminConcern,
   postResponse,
+  updateStatus,
 };

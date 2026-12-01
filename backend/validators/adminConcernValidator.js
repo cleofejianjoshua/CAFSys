@@ -19,15 +19,14 @@ function validateResponsePayload(body = {}) {
     };
   }
 
-  let status;
-  if (body.status !== undefined && body.status !== null) {
-    if (typeof body.status !== 'string' || !VALID_STATUSES.has(body.status)) {
-      return { valid: false, error: 'status must be one of: Pending, Ongoing, Resolved, Overdue' };
-    }
-    status = body.status;
-  }
-
-  return { valid: true, value: { responseText: text, status } };
+  return { valid: true, value: { responseText: text } };
 }
 
-module.exports = { validateConcernId, validateResponsePayload };
+function validateStatusPayload(body = {}) {
+  if (typeof body.status !== 'string' || !VALID_STATUSES.has(body.status)) {
+    return { valid: false, error: 'status must be one of: Pending, Ongoing, Resolved, Overdue' };
+  }
+  return { valid: true, value: { status: body.status } };
+}
+
+module.exports = { validateConcernId, validateResponsePayload, validateStatusPayload };

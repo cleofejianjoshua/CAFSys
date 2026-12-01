@@ -1,11 +1,13 @@
 const {
   validateTeacherQuery,
+  validateTeacherPayload,
   validateEvaluationPayload,
 } = require('../validators/evaluationValidator');
 const {
   EvaluationError,
   getCriteria,
   getTeachers,
+  createTeacher,
   submitEvaluation,
 } = require('../services/evaluationService');
 
@@ -33,6 +35,23 @@ async function listCriteria(_request, response) {
   }
 }
 
+async function addTeacher(request, response) {
+  const validation = validateTeacherPayload(request.body || {});
+  if (!validation.valid) {
+    return response.status(400).json({ error: validation.error });
+  }
+
+  try {
+    return response.status(201).json(await createTeacher(validation.value));
+  } catch (error) {
+    if (error instanceof EvaluationError) {
+      return response.status(error.status).json({ error: error.message });
+    }
+    console.error('Teacher creation failed:', error);
+    return response.status(500).json({ error: 'Unable to add teacher' });
+  }
+}
+
 async function submit(request, response) {
   const validation = validateEvaluationPayload(request.body || {});
   if (!validation.valid) {
@@ -51,4 +70,4 @@ async function submit(request, response) {
   }
 }
 
-module.exports = { listTeachers, listCriteria, submit };
+module.exports = { listTeachers, listCriteria, addTeacher, submit };

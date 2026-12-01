@@ -76,6 +76,23 @@ async function getTeachers({ userId, search, department, page, limit }) {
   };
 }
 
+async function createTeacher({ name, department }) {
+  try {
+    const result = await pool.query(
+      `INSERT INTO teachers (name, department)
+       VALUES ($1, $2)
+       RETURNING id, name, department, is_active`,
+      [name, department],
+    );
+    return result.rows[0];
+  } catch (error) {
+    if (error.code === '23505') {
+      throw new EvaluationError(409, 'A teacher with this name and department already exists');
+    }
+    throw error;
+  }
+}
+
 async function submitEvaluation({ userId, teacherId, ratings, comment }) {
   const cycle = getCurrentCycle();
   const client = await pool.connect();
@@ -141,5 +158,6 @@ module.exports = {
   getCurrentCycle,
   getCriteria,
   getTeachers,
+  createTeacher,
   submitEvaluation,
 };

@@ -1,5 +1,6 @@
 const MAX_SEARCH_LENGTH = 100;
 const MAX_DEPARTMENT_LENGTH = 100;
+const MAX_TEACHER_NAME_LENGTH = 200;
 const MAX_PAGE_SIZE = 100;
 const DEFAULT_PAGE_SIZE = 20;
 const MAX_COMMENT_LENGTH = 1000;
@@ -92,4 +93,24 @@ function validateEvaluationPayload(body = {}) {
   return { valid: true, value: { teacherId, ratings, comment } };
 }
 
-module.exports = { validateTeacherQuery, validateEvaluationPayload };
+function validateTeacherPayload(body = {}) {
+  if (typeof body.name !== 'string' || typeof body.department !== 'string') {
+    return { valid: false, error: 'name and department must be text' };
+  }
+
+  const name = body.name.trim();
+  const department = body.department.trim();
+  if (!name || !department) {
+    return { valid: false, error: 'name and department are required' };
+  }
+  if (name.length > MAX_TEACHER_NAME_LENGTH) {
+    return { valid: false, error: `name must be at most ${MAX_TEACHER_NAME_LENGTH} characters` };
+  }
+  if (department.length > MAX_DEPARTMENT_LENGTH) {
+    return { valid: false, error: `department must be at most ${MAX_DEPARTMENT_LENGTH} characters` };
+  }
+
+  return { valid: true, value: { name, department } };
+}
+
+module.exports = { validateTeacherQuery, validateTeacherPayload, validateEvaluationPayload };

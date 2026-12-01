@@ -1,10 +1,10 @@
 const express = require('express');
 const { listTeachers, listCriteria, submit } = require('../controllers/evaluationController');
-const verifyStudent = require('../middleware/verifyStudent');
+const verifyAuthenticated = require('../middleware/verifyAuthenticated');
 
 const router = express.Router();
 
-router.use(verifyStudent);
+router.use(verifyAuthenticated);
 
 router.get('/teachers', listTeachers);
 router.get('/criteria', listCriteria);

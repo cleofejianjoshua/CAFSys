@@ -97,11 +97,11 @@ async function getConcernDetail(concernId, userId) {
      WHERE (c.public_id = $1 OR c.id::text = $1) AND c.record_type = 'concern'`, [concernId, userId],
   );
   if (concernResult.rowCount === 0) return null;
+  const concern = concernResult.rows[0];
   const [attachments, responses] = await Promise.all([
     pool.query(`SELECT id, original_name, mime_type, size_bytes, created_at FROM concern_attachments WHERE concern_id = $1 ORDER BY id`, [concern.id]),
     pool.query(`SELECT id, response_text, previous_status, new_status, created_at FROM admin_responses WHERE concern_id = $1 ORDER BY created_at DESC, id DESC`, [concern.id]),
   ]);
-  const concern = concernResult.rows[0];
   return {
     concern: {
       ...concern,

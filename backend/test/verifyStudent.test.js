@@ -112,7 +112,7 @@ test('all concern routes use verifyStudent', () => {
     .filter((layer) => layer.route)
     .map((layer) => layer.route);
 
-  assert.equal(routes.length, 2);
+  assert.equal(routes.length, 5);
   for (const route of routes) {
     assert.equal(route.stack.some((layer) => layer.handle === verifyStudent), true);
   }

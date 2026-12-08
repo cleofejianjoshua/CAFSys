@@ -1,5 +1,5 @@
 const express = require('express');
-const { listConcerns, showConcern } = require('../controllers/concernController');
+const { downloadAttachment, listConcerns, showConcern } = require('../controllers/concernController');
 const { getVote, putVote, deleteVote } = require('../controllers/voteController');
 const verifyStudent = require('../middleware/verifyStudent');
 
@@ -9,6 +9,7 @@ router.get('/', verifyStudent, listConcerns);
 router.get('/:id/vote', verifyStudent, getVote);
 router.put('/:id/vote', verifyStudent, putVote);
 router.delete('/:id/vote', verifyStudent, deleteVote);
+router.get('/:id/attachments/:attachmentId', verifyStudent, downloadAttachment);
 router.get('/:id', verifyStudent, showConcern);
 
 module.exports = router;

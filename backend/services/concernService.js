@@ -113,6 +113,20 @@ async function getConcernDetail(concernId, userId) {
   };
 }
 
+async function getConcernAttachment(concernId, attachmentId) {
+  const result = await pool.query(
+    `SELECT a.id, a.original_name, a.stored_name, a.mime_type, a.size_bytes
+     FROM concern_attachments a
+     JOIN concerns c ON c.id = a.concern_id
+     WHERE a.id = $2
+       AND (c.public_id = $1 OR c.id::text = $1)
+       AND c.record_type = 'concern'`,
+    [concernId, attachmentId],
+  );
+
+  return result.rowCount === 0 ? null : result.rows[0];
+}
+
 async function createReportSubmission({ category, title, description, userId, files }) {
   const client = await pool.connect();
   try {
@@ -156,4 +170,10 @@ async function createReportSubmission({ category, title, description, userId, fi
   }
 }
 
-module.exports = { createReportSubmission, getConcerns, getConcernDetail, removeUploadedFiles };
+module.exports = {
+  createReportSubmission,
+  getConcerns,
+  getConcernDetail,
+  getConcernAttachment,
+  removeUploadedFiles,
+};

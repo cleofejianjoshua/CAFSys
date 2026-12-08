@@ -97,11 +97,11 @@ async function getAdminTeacherEvaluations({ search, department, page, limit }) {
   const limitIndex = listValues.length - 1;
   const offsetIndex = listValues.length;
 
-  const [list, total, departments] = await Promise.all([
+  const [list, total, totalStudents, departments] = await Promise.all([
     pool.query(
       `SELECT t.public_id AS teacher_id,
               t.name AS teacher_name,
-              COUNT(e.id)::int AS responses,
+              COUNT(DISTINCT e.id)::int AS responses,
               MIN(e.created_at) AS date_submitted,
               MAX(e.created_at) AS latest_submission,
               ROUND(AVG(er.rating)::numeric, 2)::float AS avg_rating
@@ -116,12 +116,19 @@ async function getAdminTeacherEvaluations({ search, department, page, limit }) {
       listValues,
     ),
     pool.query(`SELECT COUNT(*)::int AS total FROM teachers t ${totalWhereSql}`, values.slice(1)),
+    pool.query(
+      `SELECT COUNT(DISTINCT user_id)::int AS total_students
+       FROM evaluation_submissions
+       WHERE cycle = $1`,
+      [cycle],
+    ),
     pool.query('SELECT DISTINCT department FROM teachers WHERE is_active = TRUE ORDER BY department'),
   ]);
 
   const totalCount = total.rows[0].total;
   return {
     cycle,
+    total_students: totalStudents.rows[0].total_students,
     teachers: list.rows,
     departments: departments.rows.map((row) => row.department),
     pagination: { page, limit, total: totalCount, totalPages: Math.ceil(totalCount / limit) },

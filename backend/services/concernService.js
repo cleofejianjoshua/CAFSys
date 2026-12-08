@@ -105,7 +105,24 @@ async function getConcernDetail(concernId, userId) {
   const concern = concernResult.rows[0];
   const [attachments, responses] = await Promise.all([
     pool.query(`SELECT id, original_name, mime_type, size_bytes, created_at FROM concern_attachments WHERE concern_id = $1 ORDER BY id`, [concern.id]),
-    pool.query(`SELECT id, response_text, previous_status, new_status, created_at FROM admin_responses WHERE concern_id = $1 ORDER BY created_at DESC, id DESC`, [concern.id]),
+    pool.query(
+      `SELECT r.id, r.response_text, r.previous_status, r.new_status, r.created_at,
+              COALESCE(a.attachments, '[]'::json) AS attachments
+       FROM admin_responses r
+       LEFT JOIN LATERAL (
+         SELECT json_agg(json_build_object(
+           'id', ra.id,
+           'original_name', ra.original_name,
+           'mime_type', ra.mime_type,
+           'size_bytes', ra.size_bytes
+         ) ORDER BY ra.id) AS attachments
+         FROM admin_response_attachments ra
+         WHERE ra.response_id = r.id
+       ) a ON TRUE
+       WHERE r.concern_id = $1
+       ORDER BY r.created_at DESC, r.id DESC`,
+      [concern.id],
+    ),
   ]);
   return {
     concern: {
@@ -118,17 +135,32 @@ async function getConcernDetail(concernId, userId) {
   };
 }
 
-async function getConcernAttachment(concernId, attachmentId) {
+async function getConcernAttachment(concernId, attachmentId, recordTypes = ['concern']) {
   const result = await pool.query(
     `SELECT a.id, a.original_name, a.stored_name, a.mime_type, a.size_bytes
      FROM concern_attachments a
      JOIN concerns c ON c.id = a.concern_id
      WHERE a.id = $2
        AND (c.public_id = $1 OR c.id::text = $1)
-       AND c.record_type = 'concern'`,
-    [concernId, attachmentId],
+       AND c.record_type = ANY($3::text[])`,
+    [concernId, attachmentId, recordTypes],
   );
 
+  return result.rowCount === 0 ? null : result.rows[0];
+}
+
+async function getAdminResponseAttachment(concernId, responseId, attachmentId) {
+  const result = await pool.query(
+    `SELECT a.id, a.original_name, a.stored_name, a.mime_type, a.size_bytes
+     FROM admin_response_attachments a
+     JOIN admin_responses r ON r.id = a.response_id
+     JOIN concerns c ON c.id = r.concern_id
+     WHERE a.id = $3
+       AND r.id = $2
+       AND (c.public_id = $1 OR c.id::text = $1)
+       AND c.record_type = 'concern'`,
+    [concernId, responseId, attachmentId],
+  );
   return result.rowCount === 0 ? null : result.rows[0];
 }
 
@@ -180,5 +212,6 @@ module.exports = {
   getConcerns,
   getConcernDetail,
   getConcernAttachment,
+  getAdminResponseAttachment,
   removeUploadedFiles,
 };

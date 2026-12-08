@@ -9,6 +9,7 @@ const {
   postResponse,
   updateStatus,
 } = require('../services/adminConcernService');
+const { removeUploadedFiles } = require('../services/concernService');
 
 async function showConcern(request, response) {
   const id = validateConcernId(request.params);
@@ -29,12 +30,15 @@ async function showConcern(request, response) {
 }
 
 async function respond(request, response) {
+  const files = request.files || [];
   const id = validateConcernId(request.params);
   if (!id.valid) {
+    await removeUploadedFiles(files);
     return response.status(400).json({ error: id.error });
   }
   const payload = validateResponsePayload(request.body || {});
   if (!payload.valid) {
+    await removeUploadedFiles(files);
     return response.status(400).json({ error: payload.error });
   }
 
@@ -43,6 +47,7 @@ async function respond(request, response) {
       ...payload.value,
       concernId: id.value.concernId,
       adminId: Number(request.user.id),
+      files,
     });
     return response.status(201).json(result);
   } catch (error) {

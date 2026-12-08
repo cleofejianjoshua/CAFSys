@@ -77,14 +77,20 @@ These routes require an admin token: `GET /api/admin/concerns`,
 `{"concern":{...},"attachments":[],"allowedStatuses":[],"responses":[]}`.
 Attachment objects are `{id, original_name, mime_type, size_bytes}`.
 
-The response request is `{"response":"A replacement was ordered.","status":"Ongoing"}`;
-status is optional, and admin responses do not accept attachments. Response
+`POST /api/admin/concerns/:id/response` accepts `multipart/form-data` with a
+required `response` text field and optional `attachments` files. Attachments
+must be JPEG, PNG, GIF, WebP, or PDF, up to 5 files and 5 MB each. The `201`
+response includes the response record and saved attachment metadata. Response
 history objects are
-`{id,response_text,previous_status,new_status,created_at}`. Allowed
+`{id,response_text,previous_status,new_status,created_at,attachments}`. An
+attachment can be downloaded by an admin or a student viewing the concern at
+`/api/admin/concerns/:id/responses/:responseId/attachments/:attachmentId` or
+`/api/concerns/:id/responses/:responseId/attachments/:attachmentId`.
+
+Status changes use `PATCH /api/admin/concerns/:id/status` with
+`{"status":"Ongoing","response":"Optional accompanying note"}`. Allowed
 transitions are `Pending → Ongoing`, `Ongoing → Resolved`, and
-`Overdue → Ongoing|Resolved`; Resolved is terminal. Omitting status records
-the response without changing status. Success is `201` with
-`{"concern":{"id":42,"status":"Ongoing","updated_at":"..."},"response":{...}}`.
+`Overdue → Ongoing|Resolved`; Resolved is terminal. Success is `200`.
 Malformed input is `400`, non-admin access is `403`, missing concern is
 `404`, and disallowed transitions are `409`.
 
@@ -99,7 +105,10 @@ and its linked `reports`. A report can only be promoted once.
 `GET /api/admin/reports` returns unpromoted student reports with
 `id, category, title, description, submission_description, status, created_at,
 upvotes, downvotes, total_votes, vote_breakdown, matched_reports,
-matching_concern_ids,` and `matching_report_ids`. Reports are concern
+matching_concern_ids, matching_report_ids,` and `attachments`. Each attachment
+includes `id, original_name, mime_type, size_bytes`. Admins can download an
+attachment with `GET /api/admin/reports/:id/attachments/:attachmentId`, where
+`:id` is the report's public ID or numeric database ID. Reports are concern
 records. Matching rows are stored in `concern_matches`.
 
 ```json

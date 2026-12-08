@@ -1,6 +1,8 @@
 const pool = require('../config/db');
 const { notifyStatusChange, notifyAdminResponse } = require('./notificationService');
 const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
+const path = require('path');
+const { removeUploadedFiles } = require('./concernService');
 
 class ConcernResponseError extends Error {
   constructor(status, message) {
@@ -23,10 +25,21 @@ function allowedStatusesFor(status) {
 
 async function getResponseHistory(concernId, db = pool) {
   const result = await db.query(
-    `SELECT id, response_text, previous_status, new_status, created_at
-     FROM admin_responses
-     WHERE concern_id = $1
-     ORDER BY created_at DESC, id DESC`,
+    `SELECT r.id, r.response_text, r.previous_status, r.new_status, r.created_at,
+            COALESCE(a.attachments, '[]'::json) AS attachments
+     FROM admin_responses r
+     LEFT JOIN LATERAL (
+       SELECT json_agg(json_build_object(
+         'id', ra.id,
+         'original_name', ra.original_name,
+         'mime_type', ra.mime_type,
+         'size_bytes', ra.size_bytes
+       ) ORDER BY ra.id) AS attachments
+       FROM admin_response_attachments ra
+       WHERE ra.response_id = r.id
+     ) a ON TRUE
+     WHERE r.concern_id = $1
+     ORDER BY r.created_at DESC, r.id DESC`,
     [concernId],
   );
   return result.rows;
@@ -64,7 +77,7 @@ async function getAdminConcern(concernId) {
   };
 }
 
-async function postResponse({ concernId, adminId, responseText }) {
+async function postResponse({ concernId, adminId, responseText, files = [] }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -86,15 +99,37 @@ async function postResponse({ concernId, adminId, responseText }) {
       [current.rows[0].id, adminId, responseText, currentStatus, currentStatus],
     );
 
+    const attachments = [];
+    for (const file of files) {
+      const attachment = await client.query(
+        `INSERT INTO admin_response_attachments
+           (response_id, original_name, stored_name, mime_type, size_bytes)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, original_name, mime_type, size_bytes`,
+        [
+          inserted.rows[0].id,
+          path.basename(file.originalname),
+          file.filename,
+          file.mimetype,
+          file.size,
+        ],
+      );
+      attachments.push(attachment.rows[0]);
+    }
+
     await notifyAdminResponse({ concernId: current.rows[0].id }, client);
 
     await client.query('COMMIT');
     return {
       concern: { id: current.rows[0].public_id, status: currentStatus },
-      response: inserted.rows[0],
+      response: {
+        ...inserted.rows[0],
+        attachments,
+      },
     };
   } catch (error) {
     await client.query('ROLLBACK');
+    await removeUploadedFiles(files);
     throw error;
   } finally {
     client.release();

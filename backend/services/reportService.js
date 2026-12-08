@@ -75,11 +75,25 @@ async function getReports(filters) {
             COALESCE(v.downvotes, 0)::int AS downvotes,
             ${MATCHED_COUNT_COLUMN}::int AS matched_reports,
             m.matching_concern_ids, m.matching_report_ids,
+            a.attachments,
             c.description AS submission_description,
             json_build_object('upvotes', COALESCE(v.upvotes, 0)::int, 'downvotes', COALESCE(v.downvotes, 0)::int, 'total', COALESCE(v.total_votes, 0)::int) AS vote_breakdown
      FROM concerns c
      ${VOTES_JOIN}
      ${reportMatchesJoinSql('c')}
+     LEFT JOIN LATERAL (
+       SELECT COALESCE(
+         json_agg(json_build_object(
+           'id', ca.id,
+           'original_name', ca.original_name,
+           'mime_type', ca.mime_type,
+           'size_bytes', ca.size_bytes
+         ) ORDER BY ca.id),
+         '[]'::json
+       ) AS attachments
+       FROM concern_attachments ca
+       WHERE ca.concern_id = c.id
+     ) a ON TRUE
      ${whereSql}
      ORDER BY ${SORT_EXPRESSIONS[sortBy]} ${sortOrder.toUpperCase()}, c.id DESC
      LIMIT $${queryValues.length - 1} OFFSET $${queryValues.length}`,

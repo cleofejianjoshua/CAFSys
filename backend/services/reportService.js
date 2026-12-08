@@ -74,7 +74,7 @@ async function getReports(filters) {
             COALESCE(v.upvotes, 0)::int AS upvotes,
             COALESCE(v.downvotes, 0)::int AS downvotes,
             ${MATCHED_COUNT_COLUMN}::int AS matched_reports,
-            m.matching_concern_ids, m.matching_report_ids,
+            m.matching_report_ids, m.matching_concern_ids,
             a.attachments,
             c.description AS submission_description,
             json_build_object('upvotes', COALESCE(v.upvotes, 0)::int, 'downvotes', COALESCE(v.downvotes, 0)::int, 'total', COALESCE(v.total_votes, 0)::int) AS vote_breakdown
@@ -122,7 +122,7 @@ async function getReportBatch(filters, afterId, batchSize) {
             COALESCE(v.upvotes, 0)::int AS upvotes,
             COALESCE(v.downvotes, 0)::int AS downvotes,
             ${MATCHED_COUNT_COLUMN}::int AS matched_reports,
-            m.matching_concern_ids, m.matching_report_ids,
+            m.matching_report_ids, m.matching_concern_ids,
             c.description AS submission_description,
             json_build_object('upvotes', COALESCE(v.upvotes, 0)::int, 'downvotes', COALESCE(v.downvotes, 0)::int, 'total', COALESCE(v.total_votes, 0)::int) AS vote_breakdown
      FROM concerns c

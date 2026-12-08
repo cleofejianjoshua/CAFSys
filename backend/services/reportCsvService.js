@@ -4,12 +4,13 @@ const COLUMNS = [
   ['ID', 'public_id'],
   ['Category', 'category'],
   ['Title', 'title'],
+  ['Description', 'description'],
   ['Status', 'status'],
   ['Date Submitted', 'submitted_at'],
   ['Total Votes', 'total_votes'],
   ['Matched Reports', 'matched_reports'],
-  ['Matching Concern IDs', 'matching_concern_ids'],
   ['Matching Report IDs', 'matching_report_ids'],
+  ['Matching Concern IDs', 'matching_concern_ids'],
 ];
 const DEFAULT_BATCH_SIZE = 500;
 const BOM = '\uFEFF';

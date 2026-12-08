@@ -1,6 +1,6 @@
 const pool = require('../config/db');
 const { notifyStatusChange, notifyAdminResponse } = require('./notificationService');
-const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
+const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatches');
 const path = require('path');
 const { removeUploadedFiles } = require('./concernService');
 const { storeUploadedFiles, cleanupTemporaryFiles } = require('./attachmentStorage');
@@ -52,7 +52,7 @@ async function getAdminConcern(concernId) {
             (SELECT COUNT(*) FROM votes v WHERE v.concern_id = c.id)::int AS total_votes,
             ${MATCHED_COUNT_COLUMN}::int AS report_count
      FROM concerns c
-     ${reportMatchesJoinSql('c')}
+     ${matchedReportsJoinSql('c')}
      WHERE (c.public_id = $1 OR c.id::text = $1) AND c.record_type = 'concern'`,
     [concernId],
   );

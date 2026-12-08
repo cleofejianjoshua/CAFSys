@@ -5,8 +5,9 @@ const {
   cleanupTemporaryFiles,
   removeUploadedFiles,
 } = require('./attachmentStorage');
-const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
+const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatches');
 const { notifyAdminsOfNewReport } = require('./notificationService');
+const { refreshKeywordMatches } = require('./keywordMatching');
 
 function buildConcernFilters({ search, category, status }) {
   const conditions = ["c.record_type = 'concern'"];
@@ -61,7 +62,7 @@ async function getConcerns({ search, category, status, sortBy, sortOrder, page, 
        GROUP BY concern_id
      ) v ON v.concern_id = c.id
      LEFT JOIN votes uv ON uv.concern_id = c.id AND uv.user_id = $${userIdParameter}
-     ${reportMatchesJoinSql('c')}
+     ${matchedReportsJoinSql('c')}
      ${whereSql}
      ORDER BY ${sortExpression} ${sortOrder.toUpperCase()}, c.id DESC
      LIMIT $${queryValues.length - 1} OFFSET $${queryValues.length}`,
@@ -95,7 +96,7 @@ async function getConcernDetail(concernId, userId) {
        FROM votes WHERE concern_id = c.id
      ) v ON TRUE
      LEFT JOIN votes uv ON uv.concern_id = c.id AND uv.user_id = $2
-     ${reportMatchesJoinSql('c')}
+     ${matchedReportsJoinSql('c')}
      WHERE (c.public_id = $1 OR c.id::text = $1) AND c.record_type = 'concern'`, [concernId, userId],
   );
   if (concernResult.rowCount === 0) return null;
@@ -176,6 +177,8 @@ async function createReportSubmission({ category, title, description, userId, fi
       [category, title, description],
     );
     const concern = concernResult.rows[0];
+
+    await refreshKeywordMatches(concern.id, client);
 
     await client.query(
       'INSERT INTO concern_submissions (concern_id, user_id) VALUES ($1, $2)',

@@ -2,6 +2,7 @@ const fs = require('fs/promises');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
 const pool = require('../config/db');
+const { refreshAllKeywordMatches } = require('../services/keywordMatching');
 
 async function main() {
   const migrationsDirectory = path.join(__dirname, '..', 'migrations');
@@ -14,6 +15,8 @@ async function main() {
     await pool.query(migration);
     console.log(`Applied ${file}`);
   }
+  await refreshAllKeywordMatches(pool);
+  console.log('Report keyword matches refreshed');
   console.log('Database migrations applied');
   await pool.end();
 }

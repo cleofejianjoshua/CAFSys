@@ -1,4 +1,5 @@
 const pool = require('../config/db');
+const { refreshKeywordMatches } = require('./keywordMatching');
 
 class ReportPromotionError extends Error {
   constructor(status, message) {
@@ -32,6 +33,8 @@ async function createConcernFromReports({ reportIds, category, title, descriptio
       [category || source.category, title || source.title, description || source.description],
     );
     const concern = concernResult.rows[0];
+
+    await refreshKeywordMatches(concern.id, client);
 
     for (const reportId of reportIds) {
       await client.query(

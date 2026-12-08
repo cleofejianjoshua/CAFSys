@@ -8,6 +8,8 @@ const COLUMNS = [
   ['Date Submitted', 'submitted_at'],
   ['Total Votes', 'total_votes'],
   ['Matched Reports', 'matched_reports'],
+  ['Matching Concern IDs', 'matching_concern_ids'],
+  ['Matching Report IDs', 'matching_report_ids'],
 ];
 const DEFAULT_BATCH_SIZE = 500;
 const BOM = '\uFEFF';
@@ -59,7 +61,9 @@ async function streamReportsCsv({ filters, response, batchSize = DEFAULT_BATCH_S
       response.write(BOM + csvRow(COLUMNS.map(([label]) => label)));
     }
 
-    const chunk = rows.map((row) => csvRow(COLUMNS.map(([, key]) => row[key]))).join('');
+    const chunk = rows.map((row) => csvRow(COLUMNS.map(([, key]) => (
+      Array.isArray(row[key]) ? row[key].join('; ') : row[key]
+    )))).join('');
     if (chunk && !response.write(chunk)) {
       await waitForDrain(response);
       if (closed) return;

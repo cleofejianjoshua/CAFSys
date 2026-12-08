@@ -31,6 +31,15 @@ or more reports. It accepts
 `multipart/form-data` with required `category`, `title`, and
 `description`, plus optional `attachments` files. Category is 1–50
 characters, title 5–150, description 20–5000, and each file is at most 5 MB.
+Attachment files are stored in a private Supabase Storage bucket; the database
+keeps their metadata and object paths. Configure `SUPABASE_URL`,
+`SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`), and
+`SUPABASE_STORAGE_BUCKET` in the backend environment. Create the bucket in
+Supabase Storage with a 5 MB file limit and allow JPEG, PNG, GIF, WebP, and PDF.
+Keep the secret key on the backend only. When Storage is configured, newly
+uploaded files are copied there and downloaded through the authenticated CAFSys
+API. Without Storage configuration, local development continues to use disk;
+uploads on Vercel require Supabase Storage.
 The `201` response is:
 
 ```json

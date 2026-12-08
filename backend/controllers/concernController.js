@@ -11,7 +11,7 @@ const {
   getAdminResponseAttachment,
   removeUploadedFiles,
 } = require('../services/concernService');
-const { uploadDirectory } = require('../middleware/concernUpload');
+const { downloadStoredFile } = require('../services/attachmentStorage');
 const path = require('path');
 const { validateConcernId } = require('../validators/adminConcernValidator');
 
@@ -75,18 +75,17 @@ async function sendAttachment(request, response, recordTypes) {
     const attachment = await getConcernAttachment(concern.value.concernId, attachmentId, recordTypes);
     if (!attachment) return response.status(404).json({ error: 'Attachment not found' });
 
-    const filePath = path.join(uploadDirectory, path.basename(attachment.stored_name));
+    const file = await downloadStoredFile(attachment.stored_name);
     response.set('Content-Type', attachment.mime_type);
-    return response.download(filePath, attachment.original_name, (error) => {
-      if (!error) return;
-      if (response.headersSent) return response.destroy(error);
-      return response.status(error.code === 'ENOENT' ? 404 : 500).json({
-        error: error.code === 'ENOENT' ? 'Attachment file not found' : 'Unable to retrieve attachment',
-      });
-    });
+    response.attachment(path.basename(attachment.original_name));
+    return response.send(file);
   } catch (error) {
     console.error('Attachment retrieval failed:', error);
-    return response.status(500).json({ error: 'Unable to retrieve attachment' });
+    return response.status(error.code === 'ENOENT' || error.status === 404 ? 404 : 500).json({
+      error: error.code === 'ENOENT' || error.status === 404
+        ? 'Attachment file not found'
+        : 'Unable to retrieve attachment',
+    });
   }
 }
 
@@ -112,18 +111,17 @@ async function downloadAdminResponseAttachment(request, response) {
     );
     if (!attachment) return response.status(404).json({ error: 'Attachment not found' });
 
-    const filePath = path.join(uploadDirectory, path.basename(attachment.stored_name));
+    const file = await downloadStoredFile(attachment.stored_name);
     response.set('Content-Type', attachment.mime_type);
-    return response.download(filePath, attachment.original_name, (error) => {
-      if (!error) return;
-      if (response.headersSent) return response.destroy(error);
-      return response.status(error.code === 'ENOENT' ? 404 : 500).json({
-        error: error.code === 'ENOENT' ? 'Attachment file not found' : 'Unable to retrieve attachment',
-      });
-    });
+    response.attachment(path.basename(attachment.original_name));
+    return response.send(file);
   } catch (error) {
     console.error('Admin response attachment retrieval failed:', error);
-    return response.status(500).json({ error: 'Unable to retrieve attachment' });
+    return response.status(error.code === 'ENOENT' || error.status === 404 ? 404 : 500).json({
+      error: error.code === 'ENOENT' || error.status === 404
+        ? 'Attachment file not found'
+        : 'Unable to retrieve attachment',
+    });
   }
 }
 

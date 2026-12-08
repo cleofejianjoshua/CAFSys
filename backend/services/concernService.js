@@ -1,7 +1,10 @@
-const fs = require('fs/promises');
 const path = require('path');
 const pool = require('../config/db');
-const { uploadDirectory } = require('../middleware/concernUpload');
+const {
+  storeUploadedFiles,
+  cleanupTemporaryFiles,
+  removeUploadedFiles,
+} = require('./attachmentStorage');
 const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
 const { notifyAdminsOfNewReport } = require('./notificationService');
 
@@ -74,13 +77,6 @@ async function getConcerns({ search, category, status, sortBy, sortOrder, page, 
       totalPages: Math.ceil(total / limit),
     },
   };
-}
-
-async function removeUploadedFiles(files = []) {
-  await Promise.all(files.map((file) => fs.rm(
-    path.join(uploadDirectory, path.basename(file.filename)),
-    { force: true },
-  )));
 }
 
 async function getConcernDetail(concernId, userId) {
@@ -167,8 +163,12 @@ async function getAdminResponseAttachment(concernId, responseId, attachmentId) {
 
 async function createReportSubmission({ category, title, description, userId, files }) {
   const client = await pool.connect();
+  let transactionStarted = false;
   try {
+    await storeUploadedFiles(files);
+    await cleanupTemporaryFiles(files);
     await client.query('BEGIN');
+    transactionStarted = true;
     const concernResult = await client.query(
       `INSERT INTO concerns (category, title, description, record_type)
        VALUES ($1, $2, $3, 'report')
@@ -186,13 +186,14 @@ async function createReportSubmission({ category, title, description, userId, fi
       await client.query(
         `INSERT INTO concern_attachments (concern_id, original_name, stored_name, mime_type, size_bytes)
          VALUES ($1, $2, $3, $4, $5)`,
-        [concern.id, path.basename(file.originalname), file.filename, file.mimetype, file.size],
+        [concern.id, path.basename(file.originalname), file.storagePath, file.mimetype, file.size],
       );
     }
 
     await notifyAdminsOfNewReport({ reportId: concern.id }, client);
 
     await client.query('COMMIT');
+    transactionStarted = false;
     return {
       concern,
       attachments: files.map((file) => ({
@@ -202,7 +203,7 @@ async function createReportSubmission({ category, title, description, userId, fi
       })),
     };
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (transactionStarted) await client.query('ROLLBACK');
     await removeUploadedFiles(files);
     throw error;
   } finally {

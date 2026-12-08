@@ -3,6 +3,7 @@ const { notifyStatusChange, notifyAdminResponse } = require('./notificationServi
 const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
 const path = require('path');
 const { removeUploadedFiles } = require('./concernService');
+const { storeUploadedFiles, cleanupTemporaryFiles } = require('./attachmentStorage');
 
 class ConcernResponseError extends Error {
   constructor(status, message) {
@@ -79,8 +80,12 @@ async function getAdminConcern(concernId) {
 
 async function postResponse({ concernId, adminId, responseText, files = [] }) {
   const client = await pool.connect();
+  let transactionStarted = false;
   try {
+    await storeUploadedFiles(files);
+    await cleanupTemporaryFiles(files);
     await client.query('BEGIN');
+    transactionStarted = true;
 
     const current = await client.query(
       "SELECT id, public_id, status FROM concerns WHERE (public_id = $1 OR id::text = $1) AND record_type = 'concern' FOR UPDATE",
@@ -109,7 +114,7 @@ async function postResponse({ concernId, adminId, responseText, files = [] }) {
         [
           inserted.rows[0].id,
           path.basename(file.originalname),
-          file.filename,
+          file.storagePath,
           file.mimetype,
           file.size,
         ],
@@ -120,6 +125,7 @@ async function postResponse({ concernId, adminId, responseText, files = [] }) {
     await notifyAdminResponse({ concernId: current.rows[0].id }, client);
 
     await client.query('COMMIT');
+    transactionStarted = false;
     return {
       concern: { id: current.rows[0].public_id, status: currentStatus },
       response: {
@@ -128,7 +134,7 @@ async function postResponse({ concernId, adminId, responseText, files = [] }) {
       },
     };
   } catch (error) {
-    await client.query('ROLLBACK');
+    if (transactionStarted) await client.query('ROLLBACK');
     await removeUploadedFiles(files);
     throw error;
   } finally {

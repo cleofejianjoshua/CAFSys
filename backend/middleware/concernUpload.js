@@ -11,6 +11,7 @@ fs.mkdirSync(uploadDirectory, { recursive: true });
 
 const ALLOWED_TYPES = new Map([
   ['image/jpeg', new Set(['.jpg', '.jpeg'])],
+  ['image/jpg', new Set(['.jpg', '.jpeg'])],
   ['image/png', new Set(['.png'])],
   ['image/gif', new Set(['.gif'])],
   ['image/webp', new Set(['.webp'])],
@@ -20,7 +21,10 @@ const ALLOWED_TYPES = new Map([
 const upload = multer({
   storage: multer.diskStorage({
     destination: (_request, _file, callback) => callback(null, uploadDirectory),
-    filename: (_request, _file, callback) => callback(null, `${crypto.randomUUID()}.upload`),
+    filename: (_request, file, callback) => callback(
+      null,
+      `${crypto.randomUUID()}${path.extname(file.originalname).toLowerCase()}`,
+    ),
   }),
   limits: {
     fileSize: 5 * 1024 * 1024,

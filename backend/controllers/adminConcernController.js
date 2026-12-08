@@ -67,6 +67,7 @@ async function changeStatus(request, response) {
   try {
     const result = await updateStatus({
       concernId: id.value.concernId,
+      adminId: Number(request.user.id),
       ...payload.value,
     });
     return response.status(200).json(result);

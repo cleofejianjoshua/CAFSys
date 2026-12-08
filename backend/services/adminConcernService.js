@@ -98,7 +98,7 @@ async function postResponse({ concernId, adminId, responseText }) {
   }
 }
 
-async function updateStatus({ concernId, status }) {
+async function updateStatus({ concernId, adminId, status, responseText }) {
   const client = await pool.connect();
   try {
     await client.query('BEGIN');
@@ -130,9 +130,24 @@ async function updateStatus({ concernId, status }) {
       [current.rows[0].id, status],
     );
 
+    let insertedResponse = null;
+    if (Number.isSafeInteger(adminId) && adminId > 0) {
+      const entryText = responseText || `Status changed from ${previousStatus} to ${status}`;
+      const inserted = await client.query(
+        `INSERT INTO admin_responses (concern_id, admin_id, response_text, previous_status, new_status)
+         VALUES ($1, $2, $3, $4, $5)
+         RETURNING id, response_text, previous_status, new_status, created_at`,
+        [current.rows[0].id, adminId, entryText, previousStatus, status],
+      );
+      insertedResponse = inserted.rows[0];
+    }
+
     await notifyStatusChange({ concernId: current.rows[0].id, newStatus: status }, client);
     await client.query('COMMIT');
-    return { concern: { ...updated.rows[0], id: updated.rows[0].public_id } };
+    return {
+      concern: { ...updated.rows[0], id: updated.rows[0].public_id },
+      ...(insertedResponse ? { response: insertedResponse } : {}),
+    };
   } catch (error) {
     await client.query('ROLLBACK');
     throw error;

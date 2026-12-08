@@ -2,6 +2,7 @@ const fs = require('fs/promises');
 const path = require('path');
 const pool = require('../config/db');
 const { uploadDirectory } = require('../middleware/concernUpload');
+const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
 
 function buildConcernFilters({ search, category, status }) {
   const conditions = ["c.record_type = 'concern'"];
@@ -43,7 +44,8 @@ async function getConcerns({ search, category, status, sortBy, sortOrder, page, 
             COALESCE(v.upvotes, 0)::int AS upvotes,
             COALESCE(v.downvotes, 0)::int AS downvotes,
             COALESCE(v.vote_score, 0)::int AS total_votes,
-            uv.vote_type AS current_user_vote
+            uv.vote_type AS current_user_vote,
+            ${MATCHED_COUNT_COLUMN}::int AS report_count
      FROM concerns c
      LEFT JOIN (
        SELECT concern_id,
@@ -55,6 +57,7 @@ async function getConcerns({ search, category, status, sortBy, sortOrder, page, 
        GROUP BY concern_id
      ) v ON v.concern_id = c.id
      LEFT JOIN votes uv ON uv.concern_id = c.id AND uv.user_id = $${userIdParameter}
+     ${reportMatchesJoinSql('c')}
      ${whereSql}
      ORDER BY ${sortExpression} ${sortOrder.toUpperCase()}, c.id DESC
      LIMIT $${queryValues.length - 1} OFFSET $${queryValues.length}`,
@@ -85,7 +88,8 @@ async function getConcernDetail(concernId, userId) {
             COALESCE(v.upvotes, 0)::int AS upvotes,
             COALESCE(v.downvotes, 0)::int AS downvotes,
             COALESCE(v.total_votes, 0)::int AS total_votes,
-            uv.vote_type AS current_user_vote
+            uv.vote_type AS current_user_vote,
+            ${MATCHED_COUNT_COLUMN}::int AS report_count
      FROM concerns c
      LEFT JOIN LATERAL (
        SELECT COUNT(*) FILTER (WHERE vote_type = 'upvote') AS upvotes,
@@ -94,6 +98,7 @@ async function getConcernDetail(concernId, userId) {
        FROM votes WHERE concern_id = c.id
      ) v ON TRUE
      LEFT JOIN votes uv ON uv.concern_id = c.id AND uv.user_id = $2
+     ${reportMatchesJoinSql('c')}
      WHERE (c.public_id = $1 OR c.id::text = $1) AND c.record_type = 'concern'`, [concernId, userId],
   );
   if (concernResult.rowCount === 0) return null;

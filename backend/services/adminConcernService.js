@@ -1,5 +1,6 @@
 const pool = require('../config/db');
 const { notifyStatusChange, notifyAdminResponse } = require('./notificationService');
+const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
 
 class ConcernResponseError extends Error {
   constructor(status, message) {
@@ -34,8 +35,10 @@ async function getResponseHistory(concernId, db = pool) {
 async function getAdminConcern(concernId) {
   const concernResult = await pool.query(
     `SELECT c.id, c.public_id, c.category, c.title, c.description, c.status, c.created_at, c.updated_at,
-            (SELECT COUNT(*) FROM votes v WHERE v.concern_id = c.id)::int AS total_votes
+            (SELECT COUNT(*) FROM votes v WHERE v.concern_id = c.id)::int AS total_votes,
+            ${MATCHED_COUNT_COLUMN}::int AS report_count
      FROM concerns c
+     ${reportMatchesJoinSql('c')}
      WHERE (c.public_id = $1 OR c.id::text = $1) AND c.record_type = 'concern'`,
     [concernId],
   );

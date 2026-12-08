@@ -3,10 +3,11 @@ const pool = require('../config/db');
 const TYPES = Object.freeze({
   STATUS_UPDATE: 'status_update',
   ADMIN_RESPONSE: 'admin_response',
+  NEW_REPORT: 'new_report',
   SYSTEM: 'system',
 });
 
-const UPDATE_TYPES = [TYPES.STATUS_UPDATE, TYPES.ADMIN_RESPONSE];
+const UPDATE_TYPES = [TYPES.STATUS_UPDATE, TYPES.ADMIN_RESPONSE, TYPES.NEW_REPORT];
 
 async function getNotifications({ userId, tab, page, limit }) {
   const values = [userId];
@@ -111,6 +112,18 @@ async function notifyConcernFollowers({ concernId, type, messagePrefix, messageS
   return { notified: result.rowCount };
 }
 
+async function notifyAdminsOfNewReport({ reportId }, db = pool) {
+  const result = await db.query(
+    `INSERT INTO notifications (user_id, concern_id, message, type)
+     SELECT u.id, c.id, 'A new student report was submitted: "' || c.title || '".', $2::text
+     FROM users u
+     CROSS JOIN concerns c
+     WHERE u.role = 'admin' AND c.id = $1 AND c.record_type = 'report'`,
+    [reportId, TYPES.NEW_REPORT],
+  );
+  return { notified: result.rowCount };
+}
+
 function notifyStatusChange({ concernId, newStatus }, db = pool) {
   return notifyConcernFollowers(
     {
@@ -141,6 +154,7 @@ module.exports = {
   getNotifications,
   markNotificationsRead,
   createNotification,
+  notifyAdminsOfNewReport,
   notifyStatusChange,
   notifyAdminResponse,
 };

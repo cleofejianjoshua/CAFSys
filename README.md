@@ -62,12 +62,14 @@ shape with `current_user_vote:null`. Invalid IDs or vote values return
 ## Notifications
 
 `GET /api/notifications` and `PATCH /api/notifications/mark-read` are
-student-only. Admin notifications are not supported; admins use the admin
-concern and dashboard routes. Every notification contains `id`,
+available to students and admins. Students receive concern status and admin
+response updates. Admins receive a notification when a student submits a
+report (`type: "new_report"`). Every notification contains `id`,
 `concern_id`, `message`, `type`, `is_read`, and `created_at`.
 The list shape is `{"notifications":[],"unreadCount":1,"pagination":{"page":1,"limit":20,"total":1,"totalPages":1}}`.
 `PATCH /api/notifications/mark-read` accepts `{"all":true}` or
 `{"ids":[11,12]}` and returns `{"updated":1,"unreadCount":0}`.
+Apply the notification type migration with `cd backend && npm run migrate`.
 
 ## Admin concerns
 

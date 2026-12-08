@@ -3,6 +3,7 @@ const path = require('path');
 const pool = require('../config/db');
 const { uploadDirectory } = require('../middleware/concernUpload');
 const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
+const { notifyAdminsOfNewReport } = require('./notificationService');
 
 function buildConcernFilters({ search, category, status }) {
   const conditions = ["c.record_type = 'concern'"];
@@ -188,6 +189,8 @@ async function createReportSubmission({ category, title, description, userId, fi
         [concern.id, path.basename(file.originalname), file.filename, file.mimetype, file.size],
       );
     }
+
+    await notifyAdminsOfNewReport({ reportId: concern.id }, client);
 
     await client.query('COMMIT');
     return {

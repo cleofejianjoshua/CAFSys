@@ -8,7 +8,7 @@ const pool = require('../config/db');
 const originalQuery = pool.query;
 const verifyAdmin = require('../middleware/verifyAdmin');
 const verifyStudent = require('../middleware/verifyStudent');
-const adminRouter = require('../routes/admin');
+const adminRouter = require('../routes/adminRoutes');
 
 function responseDouble() {
   return {

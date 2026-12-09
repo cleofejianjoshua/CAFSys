@@ -7,7 +7,7 @@ const concernRoutes = require('./routes/concerns');
 const feedbackRoutes = require('./routes/feedback');
 const evaluationRoutes = require('./routes/evaluationRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
-const adminRoutes = require('./routes/admin');
+const adminRoutes = require('./routes/adminRoutes');
 
 const app = express();
 const allowedOrigins = new Set(

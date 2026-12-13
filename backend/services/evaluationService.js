@@ -114,7 +114,30 @@ async function getAdminTeacherEvaluations({ search, department, page, limit }) {
               COUNT(DISTINCT e.id)::int AS responses,
               MIN(e.created_at) AS date_submitted,
               MAX(e.created_at) AS latest_submission,
-              ROUND(AVG(er.rating)::numeric, 2)::float AS avg_rating
+              ROUND(AVG(er.rating)::numeric, 2)::float AS avg_rating,
+              (
+                SELECT json_agg(
+                         json_build_object(
+                           'criterion_id', criterion_averages.criterion_id,
+                           'label', criterion_averages.label,
+                           'average_score', criterion_averages.average_score
+                         )
+                         ORDER BY criterion_averages.sort_order, criterion_averages.criterion_id
+                       )
+                FROM (
+                  SELECT c.id AS criterion_id,
+                         c.label,
+                         c.sort_order,
+                         ROUND(AVG(r.rating)::numeric, 2)::float AS average_score
+                  FROM evaluation_criteria c
+                  LEFT JOIN evaluations ce
+                    ON ce.teacher_id = t.id AND ce.cycle = $1
+                  LEFT JOIN evaluation_ratings r
+                    ON r.evaluation_id = ce.id AND r.criterion_id = c.id
+                  WHERE c.is_active = TRUE
+                  GROUP BY c.id, c.label, c.sort_order
+                ) criterion_averages
+              ) AS criteria_averages
        FROM teachers t
        LEFT JOIN evaluations e
          ON e.teacher_id = t.id AND e.cycle = $1

@@ -1,5 +1,6 @@
 const pool = require('../config/dbConfig');
 const { refreshKeywordMatches } = require('./keywordMatchingService');
+const { notifyStudentsOfCreatedConcern } = require('./notificationService');
 
 class ReportPromotionError extends Error {
   constructor(status, message) {
@@ -43,6 +44,8 @@ async function createConcernFromReports({ reportIds, category, title, descriptio
         [concern.id, reportId],
       );
     }
+
+    await notifyStudentsOfCreatedConcern({ concernId: concern.id }, client);
 
     await client.query('COMMIT');
     return { concern, reports: reports.rows };

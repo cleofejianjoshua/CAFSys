@@ -25,14 +25,42 @@ const RELATED_WORD_FORMS = new Map([
 const UNCHANGED_S_ENDINGS = new Set(['news', 'series', 'species', 'status']);
 
 const STOP_WORDS = new Set([
-  'about', 'after', 'again', 'also', 'and', 'are', 'because', 'been', 'being', 'but',
-  'can', 'could', 'did', 'does', 'for', 'from', 'get', 'got', 'had', 'has', 'have',
-  'into', 'its', 'just', 'more', 'most', 'not', 'our', 'out', 'please', 'some', 'such',
-  'than', 'that', 'the', 'their', 'them', 'then', 'there', 'these', 'they', 'this',
-  'those', 'through', 'too', 'was', 'were', 'when', 'where', 'which', 'while', 'will',
-  'with', 'would', 'you', 'your', 'report', 'reports', 'concern', 'concerns', 'issue',
-  'issues', 'problem', 'problems', 'student', 'students', 'school', 'campus',
+  'about', 'above', 'across', 'after', 'again', 'against', 'ago', 'all', 'almost',
+  'also', 'although', 'always', 'among', 'an', 'and', 'another', 'any', 'anyone',
+  'anything', 'anyway', 'are', 'around', 'because', 'been', 'before', 'being', 'below',
+  'between', 'both', 'but', 'came', 'can', 'cannot', 'come', 'comes', 'coming', 'could',
+  'did', 'do', 'does', 'doing', 'done', 'each', 'either', 'else', 'enough', 'etc', 'even',
+  'ever', 'every', 'everyone', 'everything', 'few', 'for', 'from', 'further', 'get',
+  'gets', 'getting', 'give', 'given', 'gives', 'giving', 'go', 'goes', 'going', 'gone',
+  'got', 'had', 'has', 'have', 'having', 'hence', 'here', 'hopefully', 'however', 'if',
+  'into', 'its', 'just', 'later', 'least', 'less', 'let', 'lets', 'like', 'likely',
+  'lot', 'lots', 'mainly', 'many', 'maybe', 'meanwhile', 'might', 'more', 'most', 'much',
+  'must', 'near', 'nearly', 'need', 'needed', 'needs', 'neither', 'never', 'next',
+  'nobody', 'none', 'noone', 'nor', 'not', 'nothing', 'now', 'nowhere', 'often', 'okay',
+  'one', 'ones', 'only', 'onto', 'or', 'other', 'others', 'otherwise', 'our', 'out',
+  'overall', 'per', 'perhaps', 'please', 'possible', 'probably', 'quite', 'rather',
+  'really', 'same', 'say', 'says', 'second', 'several', 'since', 'some', 'somehow',
+  'someone', 'something', 'sometimes', 'somewhere', 'still', 'such', 'sure', 'take',
+  'taken', 'takes', 'taking', 'than', 'that', 'the', 'their', 'them', 'then', 'there',
+  'therefore', 'these', 'they', 'thing', 'things', 'this', 'those', 'though', 'through',
+  'throughout', 'thus', 'together', 'too', 'toward', 'towards', 'tried', 'tries', 'truly',
+  'try', 'trying', 'twice', 'under', 'until', 'upon', 'us', 'use', 'used', 'using',
+  'usually', 'various', 'very', 'via', 'want', 'wanted', 'wants', 'way', 'ways', 'well',
+  'went', 'were', 'what', 'whatever', 'when', 'whenever', 'where', 'whereas', 'whether',
+  'which', 'while', 'who', 'whoever', 'whole', 'whom', 'whose', 'why', 'will', 'with',
+  'within', 'without', 'would', 'yes', 'yet', 'you', 'your', 'report', 'reports',
+  'concern', 'concerns', 'issue', 'issues', 'problem', 'problems', 'student', 'students',
+  'school', 'campus',
 ]);
+
+function normalizeWord(word) {
+  if (IRREGULAR_PLURALS.has(word)) return IRREGULAR_PLURALS.get(word);
+  if (UNCHANGED_S_ENDINGS.has(word)) return word;
+  if (word.length > 4 && /[^aeiou]ies$/.test(word)) return word.slice(0, -3) + 'y';
+  if (word.length > 4 && /(ches|shes|sses|xes|zes)$/.test(word)) return word.slice(0, -2);
+  if (word.length > 3 && /s$/.test(word) && !/(ss|us|is)$/.test(word)) return word.slice(0, -1);
+  return word;
+}
 
 function tokenize(value) {
   return new Set(String(value || '').toLowerCase().match(/[a-z0-9]+/g)
@@ -103,13 +131,12 @@ async function refreshKeywordMatches(recordId, db = pool) {
   const candidates = await db.query(
     `SELECT id, record_type, title, description
      FROM concerns
-     WHERE id <> $1 AND ($2::text = 'report' OR record_type = 'report')`,
-    [record.id, record.record_type],
+     WHERE id <> $1 AND record_type = 'report'`,
+    [record.id],
   );
 
   const matches = [];
   for (const candidate of candidates.rows) {
-    if (record.record_type !== 'report' && candidate.record_type !== 'report') continue;
     const similarity = calculateKeywordSimilarity(record, candidate);
     if (!isPotentialMatch(record, candidate, similarity)) continue;
     if (record.record_type === 'report' && candidate.record_type === 'report') {

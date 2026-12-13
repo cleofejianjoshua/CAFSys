@@ -56,7 +56,17 @@ async function getTeachers({ userId, search, department, page, limit }) {
               EXISTS (
                 SELECT 1 FROM evaluation_submissions s
                 WHERE s.teacher_id = t.id AND s.user_id = $${userIndex} AND s.cycle = $${cycleIndex}
-              ) AS already_evaluated
+              ) AS already_evaluated,
+              (
+                SELECT s.submitted_at
+                FROM evaluation_submissions s
+                WHERE s.teacher_id = t.id AND s.user_id = $${userIndex} AND s.cycle = $${cycleIndex}
+              ) AS date_evaluated,
+              (
+                SELECT COUNT(*)::int
+                FROM evaluation_submissions s
+                WHERE s.teacher_id = t.id AND s.cycle = $${cycleIndex}
+              ) AS current_evaluations
        FROM teachers t
        ${whereSql}
        ORDER BY t.name, t.id
@@ -104,7 +114,30 @@ async function getAdminTeacherEvaluations({ search, department, page, limit }) {
               COUNT(DISTINCT e.id)::int AS responses,
               MIN(e.created_at) AS date_submitted,
               MAX(e.created_at) AS latest_submission,
-              ROUND(AVG(er.rating)::numeric, 2)::float AS avg_rating
+              ROUND(AVG(er.rating)::numeric, 2)::float AS avg_rating,
+              (
+                SELECT json_agg(
+                         json_build_object(
+                           'criterion_id', criterion_averages.criterion_id,
+                           'label', criterion_averages.label,
+                           'average_score', criterion_averages.average_score
+                         )
+                         ORDER BY criterion_averages.sort_order, criterion_averages.criterion_id
+                       )
+                FROM (
+                  SELECT c.id AS criterion_id,
+                         c.label,
+                         c.sort_order,
+                         ROUND(AVG(r.rating)::numeric, 2)::float AS average_score
+                  FROM evaluation_criteria c
+                  LEFT JOIN evaluations ce
+                    ON ce.teacher_id = t.id AND ce.cycle = $1
+                  LEFT JOIN evaluation_ratings r
+                    ON r.evaluation_id = ce.id AND r.criterion_id = c.id
+                  WHERE c.is_active = TRUE
+                  GROUP BY c.id, c.label, c.sort_order
+                ) criterion_averages
+              ) AS criteria_averages
        FROM teachers t
        LEFT JOIN evaluations e
          ON e.teacher_id = t.id AND e.cycle = $1
@@ -174,9 +207,10 @@ async function submitEvaluation({ userId, teacherId, ratings, comment }) {
       throw new EvaluationError(400, 'Every evaluation criterion must be rated exactly once');
     }
 
+    let submission;
     try {
-      await client.query(
-        'INSERT INTO evaluation_submissions (user_id, teacher_id, cycle) VALUES ($1, $2, $3)',
+      submission = await client.query(
+        'INSERT INTO evaluation_submissions (user_id, teacher_id, cycle) VALUES ($1, $2, $3) RETURNING submitted_at',
         [userId, teacher.rows[0].id, cycle],
       );
     } catch (error) {
@@ -207,6 +241,7 @@ async function submitEvaluation({ userId, teacherId, ratings, comment }) {
       submitted: true,
       teacherId: teacher.rows[0].public_id,
       evaluationId: evaluation.rows[0].public_id,
+      submittedAt: submission.rows[0].submitted_at,
       cycle,
     };
   } catch (error) {

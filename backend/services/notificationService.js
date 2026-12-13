@@ -4,10 +4,16 @@ const TYPES = Object.freeze({
   STATUS_UPDATE: 'status_update',
   ADMIN_RESPONSE: 'admin_response',
   NEW_REPORT: 'new_report',
+  CONCERN_CREATED: 'concern_created',
   SYSTEM: 'system',
 });
 
-const UPDATE_TYPES = [TYPES.STATUS_UPDATE, TYPES.ADMIN_RESPONSE, TYPES.NEW_REPORT];
+const UPDATE_TYPES = [
+  TYPES.STATUS_UPDATE,
+  TYPES.ADMIN_RESPONSE,
+  TYPES.NEW_REPORT,
+  TYPES.CONCERN_CREATED,
+];
 
 async function getNotifications({ userId, tab, page, limit }) {
   const values = [userId];
@@ -124,6 +130,21 @@ async function notifyAdminsOfNewReport({ reportId }, db = pool) {
   return { notified: result.rowCount };
 }
 
+async function notifyStudentsOfCreatedConcern({ concernId }, db = pool) {
+  const result = await db.query(
+    `INSERT INTO notifications (user_id, concern_id, message, type)
+     SELECT DISTINCT cs.user_id, c.id,
+            'A concern was created from your report: "' || c.title || '".',
+            $2::text
+     FROM concern_matches cm
+     JOIN concern_submissions cs ON cs.concern_id = cm.matched_concern_id
+     JOIN concerns c ON c.id = cm.concern_id
+     WHERE c.id = $1 AND c.record_type = 'concern'`,
+    [concernId, TYPES.CONCERN_CREATED],
+  );
+  return { notified: result.rowCount };
+}
+
 function notifyStatusChange({ concernId, newStatus }, db = pool) {
   return notifyConcernFollowers(
     {
@@ -155,6 +176,7 @@ module.exports = {
   markNotificationsRead,
   createNotification,
   notifyAdminsOfNewReport,
+  notifyStudentsOfCreatedConcern,
   notifyStatusChange,
   notifyAdminResponse,
 };

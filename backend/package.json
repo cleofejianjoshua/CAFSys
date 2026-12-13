@@ -8,7 +8,9 @@
     "start": "node server.js",
     "dev": "nodemon server.js",
     "migrate": "node scripts/migrateScript.js",
+    "refresh-keyword-matches": "node scripts/refreshKeywordMatchesScript.js",
     "sync-roster": "node scripts/syncRosterScript.js",
+    "reset:evaluations": "node scripts/resetEvaluationsScript.js",
     "wipe-data": "node scripts/wipeDataScript.js",
     "test": "node --test"
   },

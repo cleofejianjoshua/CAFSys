@@ -1,26 +1,10 @@
 const pool = require('../config/dbConfig');
 const { MATCH_THRESHOLD_PERCENT } = require('./reportMatchesService');
-const ACADEMIC_CONTEXT_WORDS = new Set([
-  'class', 'classes', 'course', 'courses', 'lesson', 'lessons', 'lecture', 'lectures',
-  'study', 'studying', 'semester', 'exam', 'exams', 'school', 'college', 'university',
-]);
-const DIFFICULTY_WORDS = new Set([
-  'difficult', 'difficulties', 'difficulty', 'hard', 'harder', 'hardest', 'struggle',
-  'struggling', 'struggles', 'stress', 'stressed', 'stressing', 'confusing', 'confused',
-  'confusion',
-]);
 const IRREGULAR_PLURALS = new Map([
   ['analyses', 'analysis'], ['buses', 'bus'], ['campuses', 'campus'], ['children', 'child'],
   ['cookies', 'cookie'], ['diagnoses', 'diagnosis'], ['feet', 'foot'], ['geese', 'goose'],
   ['men', 'man'], ['mice', 'mouse'], ['movies', 'movie'], ['people', 'person'],
   ['teeth', 'tooth'], ['women', 'woman'],
-]);
-const RELATED_WORD_FORMS = new Map([
-  ['difficult', 'difficult'], ['difficulty', 'difficult'], ['difficulties', 'difficult'],
-  ['struggle', 'struggle'], ['struggles', 'struggle'], ['struggling', 'struggle'], ['struggled', 'struggle'],
-  ['stress', 'stress'], ['stresses', 'stress'], ['stressed', 'stress'], ['stressing', 'stress'],
-  ['confuse', 'confuse'], ['confuses', 'confuse'], ['confused', 'confuse'],
-  ['confusing', 'confuse'], ['confusion', 'confuse'],
 ]);
 const UNCHANGED_S_ENDINGS = new Set(['news', 'series', 'species', 'status']);
 const NEGATION_CUES = new Set(['not', 'no', 'never', 'without', 'cannot']);
@@ -51,17 +35,7 @@ const STOP_WORDS = new Set([
   'which', 'while', 'who', 'whoever', 'whole', 'whom', 'whose', 'why', 'will', 'with',
   'within', 'without', 'would', 'yes', 'yet', 'you', 'your', 'report', 'reports',
   'concern', 'concerns', 'issue', 'issues', 'problem', 'problems', 'student', 'students',
-  'school', 'campus',
 ]);
-
-function normalizeWord(word) {
-  if (IRREGULAR_PLURALS.has(word)) return IRREGULAR_PLURALS.get(word);
-  if (UNCHANGED_S_ENDINGS.has(word)) return word;
-  if (word.length > 4 && /[^aeiou]ies$/.test(word)) return word.slice(0, -3) + 'y';
-  if (word.length > 4 && /(ches|shes|sses|xes|zes)$/.test(word)) return word.slice(0, -2);
-  if (word.length > 3 && /s$/.test(word) && !/(ss|us|is)$/.test(word)) return word.slice(0, -1);
-  return word;
-}
 
 function tokenize(value) {
   return new Set(String(value || '').toLowerCase().match(/[a-z0-9]+/g)
@@ -70,7 +44,6 @@ function tokenize(value) {
 }
 
 function normalizeWord(word) {
-  if (RELATED_WORD_FORMS.has(word)) return RELATED_WORD_FORMS.get(word);
   if (IRREGULAR_PLURALS.has(word)) return IRREGULAR_PLURALS.get(word);
   if (UNCHANGED_S_ENDINGS.has(word)) return word;
   if (word.length > 4 && /[^aeiou]ies$/.test(word)) return word.slice(0, -3) + 'y';
@@ -136,37 +109,12 @@ function calculateKeywordSimilarity(left, right) {
 
   const titleSimilarity = averageOverlap(tokenize(left.title), tokenize(right.title));
   const descriptionSimilarity = averageOverlap(tokenize(left.description), tokenize(right.description));
-  const score = Math.round(Math.max(titleSimilarity || 0, descriptionSimilarity || 0) * 100);
-  return hasSharedAcademicDifficultyTopic(left, right)
-    ? Math.max(score, MATCH_THRESHOLD_PERCENT)
-    : score;
-}
-
-function hasSharedAcademicDifficultyTopic(left, right) {
-  const leftText = `${left.title || ''} ${left.description || ''}`.toLowerCase();
-  const rightText = `${right.title || ''} ${right.description || ''}`.toLowerCase();
-  const hasAcademicContext = (value) => [...ACADEMIC_CONTEXT_WORDS]
-    .some((word) => new RegExp(`\\b${word}\\b`).test(value));
-  const hasDifficulty = (value) => [...DIFFICULTY_WORDS]
-    .some((word) => new RegExp(`\\b${word}\\b`).test(value))
-    || /\b(?:does not|doesn't|is not|isn't|aren't|are not)\s+(?:make|making)\s+sense\b/.test(value);
-
-  if (!hasAcademicContext(leftText) || !hasAcademicContext(rightText)
-    || !hasDifficulty(leftText) || !hasDifficulty(rightText)) return false;
-
-  const leftTitleTokens = tokenize(left.title);
-  const rightTitleTokens = tokenize(right.title);
-  for (const word of leftTitleTokens) {
-    if (rightTitleTokens.has(word) && !ACADEMIC_CONTEXT_WORDS.has(word) && !DIFFICULTY_WORDS.has(word)) {
-      return true;
-    }
-  }
-  return false;
+  return Math.round(Math.max(titleSimilarity || 0, descriptionSimilarity || 0) * 100);
 }
 
 function isPotentialMatch(left, right, similarity) {
   if (hasPolarityConflict(left, right)) return false;
-  return similarity >= MATCH_THRESHOLD_PERCENT || hasSharedAcademicDifficultyTopic(left, right);
+  return similarity >= MATCH_THRESHOLD_PERCENT;
 }
 
 async function refreshKeywordMatches(recordId, db = pool) {

@@ -1,6 +1,5 @@
 const pool = require('../config/dbConfig');
 const { MATCH_THRESHOLD_PERCENT } = require('./reportMatchesService');
-const DESCRIPTION_SIMILARITY_MIN_PERCENT = 20;
 
 const STOP_WORDS = new Set([
   'about', 'after', 'again', 'also', 'and', 'are', 'because', 'been', 'being', 'but',
@@ -29,18 +28,15 @@ function calculateKeywordSimilarity(left, right) {
   const titleSimilarity = jaccard(tokenize(left.title), tokenize(right.title));
   const descriptionSimilarity = jaccard(tokenize(left.description), tokenize(right.description));
   const parts = [];
-  if (titleSimilarity !== null) parts.push([titleSimilarity, 0.3]);
-  if (descriptionSimilarity !== null) parts.push([descriptionSimilarity, 0.7]);
+  if (titleSimilarity !== null) parts.push([titleSimilarity, 0.8]);
+  if (descriptionSimilarity !== null) parts.push([descriptionSimilarity, 0.2]);
   if (!parts.length) return 0;
   const weight = parts.reduce((total, [, partWeight]) => total + partWeight, 0);
   return Math.round((parts.reduce((total, [score, partWeight]) => total + score * partWeight, 0) / weight) * 100);
 }
 
 function isPotentialMatch(left, right, similarity) {
-  const descriptionSimilarity = jaccard(tokenize(left.description), tokenize(right.description));
-  return similarity >= MATCH_THRESHOLD_PERCENT
-    && descriptionSimilarity !== null
-    && descriptionSimilarity * 100 >= DESCRIPTION_SIMILARITY_MIN_PERCENT;
+  return similarity >= MATCH_THRESHOLD_PERCENT;
 }
 
 async function refreshKeywordMatches(recordId, db = pool) {
@@ -121,7 +117,6 @@ async function refreshAllKeywordMatches(db = pool) {
 
 module.exports = {
   MATCH_THRESHOLD_PERCENT,
-  DESCRIPTION_SIMILARITY_MIN_PERCENT,
   calculateKeywordSimilarity,
   refreshKeywordMatches,
   refreshAllKeywordMatches,

@@ -15,6 +15,13 @@ const IRREGULAR_PLURALS = new Map([
   ['men', 'man'], ['mice', 'mouse'], ['movies', 'movie'], ['people', 'person'],
   ['teeth', 'tooth'], ['women', 'woman'],
 ]);
+const RELATED_WORD_FORMS = new Map([
+  ['difficult', 'difficult'], ['difficulty', 'difficult'], ['difficulties', 'difficult'],
+  ['struggle', 'struggle'], ['struggles', 'struggle'], ['struggling', 'struggle'], ['struggled', 'struggle'],
+  ['stress', 'stress'], ['stresses', 'stress'], ['stressed', 'stress'], ['stressing', 'stress'],
+  ['confuse', 'confuse'], ['confuses', 'confuse'], ['confused', 'confuse'],
+  ['confusing', 'confuse'], ['confusion', 'confuse'],
+]);
 const UNCHANGED_S_ENDINGS = new Set(['news', 'series', 'species', 'status']);
 
 const STOP_WORDS = new Set([
@@ -47,6 +54,7 @@ const STOP_WORDS = new Set([
 ]);
 
 function normalizeWord(word) {
+  if (RELATED_WORD_FORMS.has(word)) return RELATED_WORD_FORMS.get(word);
   if (IRREGULAR_PLURALS.has(word)) return IRREGULAR_PLURALS.get(word);
   if (UNCHANGED_S_ENDINGS.has(word)) return word;
   if (word.length > 4 && /[^aeiou]ies$/.test(word)) return word.slice(0, -3) + 'y';
@@ -61,17 +69,17 @@ function tokenize(value) {
     .filter((word) => word.length > 2 && !STOP_WORDS.has(word)) || []);
 }
 
-function jaccard(left, right) {
+function averageOverlap(left, right) {
   if (!left.size && !right.size) return null;
   if (!left.size || !right.size) return 0;
   let intersection = 0;
   for (const word of left) if (right.has(word)) intersection += 1;
-  return intersection / (left.size + right.size - intersection);
+  return intersection / ((left.size + right.size) / 2);
 }
 
 function calculateKeywordSimilarity(left, right) {
-  const titleSimilarity = jaccard(tokenize(left.title), tokenize(right.title));
-  const descriptionSimilarity = jaccard(tokenize(left.description), tokenize(right.description));
+  const titleSimilarity = averageOverlap(tokenize(left.title), tokenize(right.title));
+  const descriptionSimilarity = averageOverlap(tokenize(left.description), tokenize(right.description));
   const score = Math.round(Math.max(titleSimilarity || 0, descriptionSimilarity || 0) * 100);
   return hasSharedAcademicDifficultyTopic(left, right)
     ? Math.max(score, MATCH_THRESHOLD_PERCENT)

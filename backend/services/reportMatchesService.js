@@ -1,4 +1,4 @@
-const MATCH_THRESHOLD_PERCENT = 25;
+const MATCH_THRESHOLD_PERCENT = 20;
 const MATCHED_COUNT_COLUMN = 'm.matched_count';
 
 function matchedReportsJoinSql(alias) {

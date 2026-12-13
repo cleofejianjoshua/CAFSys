@@ -23,6 +23,7 @@ const RELATED_WORD_FORMS = new Map([
   ['confusing', 'confuse'], ['confusion', 'confuse'],
 ]);
 const UNCHANGED_S_ENDINGS = new Set(['news', 'series', 'species', 'status']);
+const NEGATION_CUES = new Set(['not', 'no', 'never', 'without', 'cannot']);
 
 const STOP_WORDS = new Set([
   'about', 'above', 'across', 'after', 'again', 'against', 'ago', 'all', 'almost',
@@ -86,7 +87,53 @@ function averageOverlap(left, right) {
   return intersection / ((left.size + right.size) / 2);
 }
 
+function getPolarityTerms(value) {
+  const expandedText = String(value || '')
+    .toLowerCase()
+    .replace(/\b(?:is|are|was|were|do|does|did|has|have|had|can|could|will|would|should|must|might|may)n['’]t\b/g, ' not ')
+    .replace(/\b(?:won['’]t|shan['’]t|ain['’]t)\b/g, ' not ')
+    .replace(/\bnot\s+only\b/g, ' only ');
+  const positive = new Set();
+  const negative = new Set();
+
+  for (const clause of expandedText.split(/[.!?;,:]+/)) {
+    let negatesNextTerm = false;
+    const words = clause.match(/[a-z0-9]+/g) || [];
+    for (const word of words) {
+      const normalizedWord = normalizeWord(word);
+      if (NEGATION_CUES.has(word)) {
+        negatesNextTerm = true;
+        continue;
+      }
+      if (normalizedWord.length <= 2 || STOP_WORDS.has(normalizedWord)) continue;
+
+      (negatesNextTerm ? negative : positive).add(normalizedWord);
+      negatesNextTerm = false;
+    }
+  }
+
+  return { positive, negative };
+}
+
+function hasPolarityConflict(left, right) {
+  const leftTerms = getPolarityTerms(`${left.title || ''}. ${left.description || ''}`);
+  const rightTerms = getPolarityTerms(`${right.title || ''}. ${right.description || ''}`);
+  for (const word of leftTerms.positive) {
+    if (!leftTerms.negative.has(word)
+      && rightTerms.negative.has(word)
+      && !rightTerms.positive.has(word)) return true;
+  }
+  for (const word of rightTerms.positive) {
+    if (!rightTerms.negative.has(word)
+      && leftTerms.negative.has(word)
+      && !leftTerms.positive.has(word)) return true;
+  }
+  return false;
+}
+
 function calculateKeywordSimilarity(left, right) {
+  if (hasPolarityConflict(left, right)) return 0;
+
   const titleSimilarity = averageOverlap(tokenize(left.title), tokenize(right.title));
   const descriptionSimilarity = averageOverlap(tokenize(left.description), tokenize(right.description));
   const score = Math.round(Math.max(titleSimilarity || 0, descriptionSimilarity || 0) * 100);
@@ -118,6 +165,7 @@ function hasSharedAcademicDifficultyTopic(left, right) {
 }
 
 function isPotentialMatch(left, right, similarity) {
+  if (hasPolarityConflict(left, right)) return false;
   return similarity >= MATCH_THRESHOLD_PERCENT || hasSharedAcademicDifficultyTopic(left, right);
 }
 

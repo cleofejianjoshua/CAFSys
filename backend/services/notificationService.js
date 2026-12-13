@@ -133,13 +133,12 @@ async function notifyAdminsOfNewReport({ reportId }, db = pool) {
 async function notifyStudentsOfCreatedConcern({ concernId }, db = pool) {
   const result = await db.query(
     `INSERT INTO notifications (user_id, concern_id, message, type)
-     SELECT DISTINCT cs.user_id, c.id,
-            'A concern was created from your report: "' || c.title || '".',
+     SELECT u.id, c.id,
+            'A new concern was created: "' || c.title || '".',
             $2::text
-     FROM concern_matches cm
-     JOIN concern_submissions cs ON cs.concern_id = cm.matched_concern_id
-     JOIN concerns c ON c.id = cm.concern_id
-     WHERE c.id = $1 AND c.record_type = 'concern'`,
+     FROM concerns c
+     CROSS JOIN users u
+     WHERE c.id = $1 AND c.record_type = 'concern' AND u.role = 'student'`,
     [concernId, TYPES.CONCERN_CREATED],
   );
   return { notified: result.rowCount };

@@ -122,7 +122,8 @@ attachment with `GET /api/admin/reports/:id/attachments/:attachmentId`, where
 `:id` is the report's public ID or numeric database ID. Reports are concern
 records. Keyword similarity matches are stored in `report_keyword_matches`;
 matching IDs include their score, such as `C-00000 (67%)` and
-`R-00001 (88%)`. `matched_reports` counts other reports scoring above 50%.
+`R-00001 (88%)`. Reports match when either their title or description similarity reaches 20%;
+`matched_reports` counts other reports meeting that threshold.
 
 ```json
 {"id":42,"public_id":"R-00042","category":"Facilities","title":"Broken projector","description":"The projector in room 204 has not worked this week.","submission_description":"The projector in room 204 has not worked this week.","status":"Pending","created_at":"2026-11-30T00:00:00.000Z","upvotes":8,"downvotes":1,"total_votes":9,"vote_breakdown":{"upvotes":8,"downvotes":1,"total":9},"matched_reports":1,"matching_report_ids":["R-00041 (88%)"],"matching_concern_ids":["C-00000 (67%)"]}

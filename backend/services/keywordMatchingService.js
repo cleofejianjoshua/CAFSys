@@ -1,5 +1,6 @@
 const pool = require('../config/dbConfig');
 const { MATCH_THRESHOLD_PERCENT } = require('./reportMatchesService');
+const DESCRIPTION_SIMILARITY_MIN_PERCENT = 20;
 
 const STOP_WORDS = new Set([
   'about', 'after', 'again', 'also', 'and', 'are', 'because', 'been', 'being', 'but',
@@ -28,11 +29,18 @@ function calculateKeywordSimilarity(left, right) {
   const titleSimilarity = jaccard(tokenize(left.title), tokenize(right.title));
   const descriptionSimilarity = jaccard(tokenize(left.description), tokenize(right.description));
   const parts = [];
-  if (titleSimilarity !== null) parts.push([titleSimilarity, 0.6]);
-  if (descriptionSimilarity !== null) parts.push([descriptionSimilarity, 0.4]);
+  if (titleSimilarity !== null) parts.push([titleSimilarity, 0.3]);
+  if (descriptionSimilarity !== null) parts.push([descriptionSimilarity, 0.7]);
   if (!parts.length) return 0;
   const weight = parts.reduce((total, [, partWeight]) => total + partWeight, 0);
   return Math.round((parts.reduce((total, [score, partWeight]) => total + score * partWeight, 0) / weight) * 100);
+}
+
+function isPotentialMatch(left, right, similarity) {
+  const descriptionSimilarity = jaccard(tokenize(left.description), tokenize(right.description));
+  return similarity >= MATCH_THRESHOLD_PERCENT
+    && descriptionSimilarity !== null
+    && descriptionSimilarity * 100 >= DESCRIPTION_SIMILARITY_MIN_PERCENT;
 }
 
 async function refreshKeywordMatches(recordId, db = pool) {
@@ -53,7 +61,7 @@ async function refreshKeywordMatches(recordId, db = pool) {
   for (const candidate of candidates.rows) {
     if (record.record_type !== 'report' && candidate.record_type !== 'report') continue;
     const similarity = calculateKeywordSimilarity(record, candidate);
-    if (similarity <= MATCH_THRESHOLD_PERCENT) continue;
+    if (!isPotentialMatch(record, candidate, similarity)) continue;
     if (record.record_type === 'report' && candidate.record_type === 'report') {
       matches.push([record.id, candidate.id, similarity], [candidate.id, record.id, similarity]);
     } else {
@@ -94,7 +102,7 @@ async function refreshAllKeywordMatches(db = pool) {
   for (let left = 0; left < reports.length; left += 1) {
     for (let right = left + 1; right < reports.length; right += 1) {
       const similarity = calculateKeywordSimilarity(reports[left], reports[right]);
-      if (similarity > MATCH_THRESHOLD_PERCENT) {
+      if (isPotentialMatch(reports[left], reports[right], similarity)) {
         matches.push(
           [reports[left].id, reports[right].id, similarity],
           [reports[right].id, reports[left].id, similarity],
@@ -103,7 +111,7 @@ async function refreshAllKeywordMatches(db = pool) {
     }
     for (const concern of concerns) {
       const similarity = calculateKeywordSimilarity(reports[left], concern);
-      if (similarity > MATCH_THRESHOLD_PERCENT) matches.push([reports[left].id, concern.id, similarity]);
+      if (isPotentialMatch(reports[left], concern, similarity)) matches.push([reports[left].id, concern.id, similarity]);
     }
   }
 
@@ -113,6 +121,7 @@ async function refreshAllKeywordMatches(db = pool) {
 
 module.exports = {
   MATCH_THRESHOLD_PERCENT,
+  DESCRIPTION_SIMILARITY_MIN_PERCENT,
   calculateKeywordSimilarity,
   refreshKeywordMatches,
   refreshAllKeywordMatches,

@@ -9,6 +9,7 @@
     "dev": "nodemon server.js",
     "migrate": "node scripts/migrateScript.js",
     "sync-roster": "node scripts/syncRosterScript.js",
+    "wipe-data": "node scripts/wipeDataScript.js",
     "test": "node --test"
   },
   "dependencies": {

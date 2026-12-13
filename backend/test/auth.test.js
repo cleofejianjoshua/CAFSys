@@ -12,7 +12,7 @@ const user = {
   password_hash: bcrypt.hashSync('correct-password', 12),
 };
 
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 const originalQuery = pool.query;
 
 pool.query = async (query) => {

@@ -1,8 +1,8 @@
 const fs = require('fs/promises');
 const path = require('path');
 require('dotenv').config({ path: path.join(__dirname, '..', '.env') });
-const pool = require('../config/db');
-const { refreshAllKeywordMatches } = require('../services/keywordMatching');
+const pool = require('../config/dbConfig');
+const { refreshAllKeywordMatches } = require('../services/keywordMatchingService');
 
 async function main() {
   const migrationsDirectory = path.join(__dirname, '..', 'migrations');

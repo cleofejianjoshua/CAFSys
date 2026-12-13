@@ -1,10 +1,10 @@
 require('dotenv').config();
 
 const express = require('express');
-const pool = require('./config/db');
-const authRoutes = require('./routes/auth');
-const concernRoutes = require('./routes/concerns');
-const feedbackRoutes = require('./routes/feedback');
+const pool = require('./config/dbConfig');
+const authRoutes = require('./routes/authRoutes');
+const concernRoutes = require('./routes/concernRoutes');
+const feedbackRoutes = require('./routes/feedbackRoutes');
 const evaluationRoutes = require('./routes/evaluationRoutes');
 const notificationRoutes = require('./routes/notificationRoutes');
 const adminRoutes = require('./routes/adminRoutes');

@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 
 const TYPES = Object.freeze({
   STATUS_UPDATE: 'status_update',

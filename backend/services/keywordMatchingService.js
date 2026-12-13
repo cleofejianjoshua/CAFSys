@@ -1,5 +1,5 @@
-const pool = require('../config/db');
-const { MATCH_THRESHOLD_PERCENT } = require('./reportMatches');
+const pool = require('../config/dbConfig');
+const { MATCH_THRESHOLD_PERCENT } = require('./reportMatchesService');
 
 const STOP_WORDS = new Set([
   'about', 'after', 'again', 'also', 'and', 'are', 'because', 'been', 'being', 'but',

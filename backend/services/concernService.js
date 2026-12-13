@@ -1,13 +1,13 @@
 const path = require('path');
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 const {
   storeUploadedFiles,
   cleanupTemporaryFiles,
   removeUploadedFiles,
-} = require('./attachmentStorage');
-const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatches');
+} = require('./attachmentStorageService');
+const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatchesService');
 const { notifyAdminsOfNewReport } = require('./notificationService');
-const { refreshKeywordMatches } = require('./keywordMatching');
+const { refreshKeywordMatches } = require('./keywordMatchingService');
 
 function buildConcernFilters({ search, category, status }) {
   const conditions = ["c.record_type = 'concern'"];

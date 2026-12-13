@@ -11,7 +11,7 @@ const {
   getAdminResponseAttachment,
   removeUploadedFiles,
 } = require('../services/concernService');
-const { downloadStoredFile } = require('../services/attachmentStorage');
+const { downloadStoredFile } = require('../services/attachmentStorageService');
 const path = require('path');
 const { validateConcernId } = require('../validators/adminConcernValidator');
 

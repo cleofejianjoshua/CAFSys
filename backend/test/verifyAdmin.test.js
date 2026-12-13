@@ -4,7 +4,7 @@ const test = require('node:test');
 
 process.env.JWT_SECRET = 'test-secret';
 
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 const originalQuery = pool.query;
 const verifyAdmin = require('../middleware/verifyAdmin');
 const verifyStudent = require('../middleware/verifyStudent');

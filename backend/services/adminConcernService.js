@@ -1,9 +1,9 @@
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 const { notifyStatusChange, notifyAdminResponse } = require('./notificationService');
-const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatches');
+const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatchesService');
 const path = require('path');
 const { removeUploadedFiles } = require('./concernService');
-const { storeUploadedFiles, cleanupTemporaryFiles } = require('./attachmentStorage');
+const { storeUploadedFiles, cleanupTemporaryFiles } = require('./attachmentStorageService');
 
 class ConcernResponseError extends Error {
   constructor(status, message) {

@@ -1,5 +1,5 @@
-const pool = require('../config/db');
-const { syncAllowedStudentEmails } = require('../services/classroomRoster');
+const pool = require('../config/dbConfig');
+const { syncAllowedStudentEmails } = require('../services/classroomRosterService');
 
 async function main() {
   const emails = await syncAllowedStudentEmails(pool);

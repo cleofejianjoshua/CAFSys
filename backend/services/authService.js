@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 const crypto = require('crypto');
 const jwt = require('jsonwebtoken');
 

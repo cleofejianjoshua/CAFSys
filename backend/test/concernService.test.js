@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const test = require('node:test');
 
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 const { getConcernDetail } = require('../services/concernService');
 
 test('getConcernDetail loads attachments and responses after resolving the concern', async () => {

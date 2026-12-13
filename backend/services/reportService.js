@@ -1,5 +1,5 @@
-const pool = require('../config/db');
-const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatches');
+const pool = require('../config/dbConfig');
+const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatchesService');
 
 function getReportTimeZone() {
   return (process.env.REPORTS_TIMEZONE || 'Asia/Manila').trim();

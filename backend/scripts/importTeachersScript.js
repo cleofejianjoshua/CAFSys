@@ -1,9 +1,9 @@
 const fs = require('fs/promises');
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 
 async function main() {
   const file = process.argv[2];
-  if (!file) throw new Error('Usage: node scripts/importTeachers.js <teachers.json>');
+  if (!file) throw new Error('Usage: node scripts/importTeachersScript.js <teachers.json>');
 
   const teachers = JSON.parse(await fs.readFile(file, 'utf8'));
   if (!Array.isArray(teachers)) throw new Error('The file must contain a JSON array');

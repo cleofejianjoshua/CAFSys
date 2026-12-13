@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 
 async function getVoteSummary(concernId, userId) {
   const result = await pool.query(

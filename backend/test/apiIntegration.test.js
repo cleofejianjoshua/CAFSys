@@ -6,7 +6,7 @@ const { after, before, test } = require('node:test');
 
 process.env.JWT_SECRET = 'test-secret';
 
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 const originalQuery = pool.query;
 pool.query = async (query) => {
   if (query.includes('FROM access_tokens')) {

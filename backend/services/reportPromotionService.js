@@ -1,5 +1,5 @@
-const pool = require('../config/db');
-const { refreshKeywordMatches } = require('./keywordMatching');
+const pool = require('../config/dbConfig');
+const { refreshKeywordMatches } = require('./keywordMatchingService');
 
 class ReportPromotionError extends Error {
   constructor(status, message) {

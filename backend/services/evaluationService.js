@@ -1,4 +1,4 @@
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 
 class EvaluationError extends Error {
   constructor(status, message) {

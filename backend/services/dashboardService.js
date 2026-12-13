@@ -1,5 +1,5 @@
-const pool = require('../config/db');
-const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatches');
+const pool = require('../config/dbConfig');
+const { MATCHED_COUNT_COLUMN, matchedReportsJoinSql } = require('./reportMatchesService');
 
 const STATS_SQL = `
   SELECT COUNT(*)::int AS total,

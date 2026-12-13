@@ -1,5 +1,5 @@
 const jwt = require('jsonwebtoken');
-const pool = require('../config/db');
+const pool = require('../config/dbConfig');
 
 function unauthorized(response, message) {
   return response.status(401).json({ error: message });

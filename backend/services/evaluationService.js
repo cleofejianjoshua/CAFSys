@@ -56,7 +56,17 @@ async function getTeachers({ userId, search, department, page, limit }) {
               EXISTS (
                 SELECT 1 FROM evaluation_submissions s
                 WHERE s.teacher_id = t.id AND s.user_id = $${userIndex} AND s.cycle = $${cycleIndex}
-              ) AS already_evaluated
+              ) AS already_evaluated,
+              (
+                SELECT s.submitted_at
+                FROM evaluation_submissions s
+                WHERE s.teacher_id = t.id AND s.user_id = $${userIndex} AND s.cycle = $${cycleIndex}
+              ) AS date_evaluated,
+              (
+                SELECT COUNT(*)::int
+                FROM evaluation_submissions s
+                WHERE s.teacher_id = t.id AND s.cycle = $${cycleIndex}
+              ) AS current_evaluations
        FROM teachers t
        ${whereSql}
        ORDER BY t.name, t.id
@@ -175,8 +185,8 @@ async function submitEvaluation({ userId, teacherId, ratings, comment }) {
     }
 
     try {
-      await client.query(
-        'INSERT INTO evaluation_submissions (user_id, teacher_id, cycle) VALUES ($1, $2, $3)',
+      const submission = await client.query(
+        'INSERT INTO evaluation_submissions (user_id, teacher_id, cycle) VALUES ($1, $2, $3) RETURNING submitted_at',
         [userId, teacher.rows[0].id, cycle],
       );
     } catch (error) {
@@ -207,6 +217,7 @@ async function submitEvaluation({ userId, teacherId, ratings, comment }) {
       submitted: true,
       teacherId: teacher.rows[0].public_id,
       evaluationId: evaluation.rows[0].public_id,
+      submittedAt: submission.rows[0].submitted_at,
       cycle,
     };
   } catch (error) {

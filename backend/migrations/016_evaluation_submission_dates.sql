@@ -1,0 +1,2 @@
+ALTER TABLE evaluation_submissions
+  ADD COLUMN IF NOT EXISTS submitted_at TIMESTAMPTZ NOT NULL DEFAULT NOW();

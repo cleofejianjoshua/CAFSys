@@ -106,6 +106,41 @@ async function getReports(filters) {
   };
 }
 
+async function getReportById(reportId) {
+  const result = await pool.query(
+    `SELECT c.id, c.public_id, c.category, c.title, c.description, c.status, c.created_at,
+            COALESCE(v.total_votes, 0)::int AS total_votes,
+            COALESCE(v.upvotes, 0)::int AS upvotes,
+            COALESCE(v.downvotes, 0)::int AS downvotes,
+            ${MATCHED_COUNT_COLUMN}::int AS matched_reports,
+            m.matching_report_ids, m.matching_concern_ids,
+            a.attachments,
+            c.description AS submission_description,
+            json_build_object('upvotes', COALESCE(v.upvotes, 0)::int, 'downvotes', COALESCE(v.downvotes, 0)::int, 'total', COALESCE(v.total_votes, 0)::int) AS vote_breakdown
+     FROM concerns c
+     ${VOTES_JOIN}
+     ${reportMatchesJoinSql('c')}
+     LEFT JOIN LATERAL (
+       SELECT COALESCE(
+         json_agg(json_build_object(
+           'id', ca.id,
+           'original_name', ca.original_name,
+           'mime_type', ca.mime_type,
+           'size_bytes', ca.size_bytes
+         ) ORDER BY ca.id),
+         '[]'::json
+       ) AS attachments
+       FROM concern_attachments ca
+       WHERE ca.concern_id = c.id
+     ) a ON TRUE
+     WHERE c.record_type = 'report'
+       AND (c.public_id = $1 OR c.id::text = $1)
+     LIMIT 1`,
+    [String(reportId)],
+  );
+  return result.rowCount ? result.rows[0] : null;
+}
+
 async function getReportBatch(filters, afterId, batchSize) {
   const { whereSql, values } = buildReportFilters(filters);
   let keysetSql = '';
@@ -137,4 +172,4 @@ async function getReportBatch(filters, afterId, batchSize) {
   return result.rows;
 }
 
-module.exports = { getReports, getReportBatch, buildReportFilters, getReportTimeZone };
+module.exports = { getReports, getReportById, getReportBatch, buildReportFilters, getReportTimeZone };

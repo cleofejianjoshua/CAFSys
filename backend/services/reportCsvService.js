@@ -10,7 +10,7 @@ const COLUMNS = [
   ['Total Votes', 'total_votes'],
   ['Matched Reports', 'matched_reports'],
   ['Matching Report IDs', 'matching_report_ids'],
-  ['Matching Concern IDs', 'matching_concern_ids'],
+  ['Concern Included In', 'matching_concern_ids'],
 ];
 const DEFAULT_BATCH_SIZE = 500;
 const BOM = '\uFEFF';

@@ -1,6 +1,28 @@
 const pool = require('../config/dbConfig');
 const { MATCH_THRESHOLD_PERCENT } = require('./reportMatchesService');
-const DESCRIPTION_SIMILARITY_MIN_PERCENT = 20;
+const ACADEMIC_CONTEXT_WORDS = new Set([
+  'class', 'classes', 'course', 'courses', 'lesson', 'lessons', 'lecture', 'lectures',
+  'study', 'studying', 'semester', 'exam', 'exams', 'school', 'college', 'university',
+]);
+const DIFFICULTY_WORDS = new Set([
+  'difficult', 'difficulties', 'difficulty', 'hard', 'harder', 'hardest', 'struggle',
+  'struggling', 'struggles', 'stress', 'stressed', 'stressing', 'confusing', 'confused',
+  'confusion',
+]);
+const IRREGULAR_PLURALS = new Map([
+  ['analyses', 'analysis'], ['buses', 'bus'], ['campuses', 'campus'], ['children', 'child'],
+  ['cookies', 'cookie'], ['diagnoses', 'diagnosis'], ['feet', 'foot'], ['geese', 'goose'],
+  ['men', 'man'], ['mice', 'mouse'], ['movies', 'movie'], ['people', 'person'],
+  ['teeth', 'tooth'], ['women', 'woman'],
+]);
+const RELATED_WORD_FORMS = new Map([
+  ['difficult', 'difficult'], ['difficulty', 'difficult'], ['difficulties', 'difficult'],
+  ['struggle', 'struggle'], ['struggles', 'struggle'], ['struggling', 'struggle'], ['struggled', 'struggle'],
+  ['stress', 'stress'], ['stresses', 'stress'], ['stressed', 'stress'], ['stressing', 'stress'],
+  ['confuse', 'confuse'], ['confuses', 'confuse'], ['confused', 'confuse'],
+  ['confusing', 'confuse'], ['confusion', 'confuse'],
+]);
+const UNCHANGED_S_ENDINGS = new Set(['news', 'series', 'species', 'status']);
 
 const STOP_WORDS = new Set([
   'about', 'after', 'again', 'also', 'and', 'are', 'because', 'been', 'being', 'but',
@@ -14,33 +36,61 @@ const STOP_WORDS = new Set([
 
 function tokenize(value) {
   return new Set(String(value || '').toLowerCase().match(/[a-z0-9]+/g)
-    ?.filter((word) => word.length > 2 && !STOP_WORDS.has(word)) || []);
+    ?.map(normalizeWord)
+    .filter((word) => word.length > 2 && !STOP_WORDS.has(word)) || []);
 }
 
-function jaccard(left, right) {
+function normalizeWord(word) {
+  if (RELATED_WORD_FORMS.has(word)) return RELATED_WORD_FORMS.get(word);
+  if (IRREGULAR_PLURALS.has(word)) return IRREGULAR_PLURALS.get(word);
+  if (UNCHANGED_S_ENDINGS.has(word)) return word;
+  if (word.length > 4 && /[^aeiou]ies$/.test(word)) return word.slice(0, -3) + 'y';
+  if (word.length > 4 && /(ches|shes|sses|xes|zes)$/.test(word)) return word.slice(0, -2);
+  if (word.length > 3 && /s$/.test(word) && !/(ss|us|is)$/.test(word)) return word.slice(0, -1);
+  return word;
+}
+
+function averageOverlap(left, right) {
   if (!left.size && !right.size) return null;
   if (!left.size || !right.size) return 0;
   let intersection = 0;
   for (const word of left) if (right.has(word)) intersection += 1;
-  return intersection / (left.size + right.size - intersection);
+  return intersection / ((left.size + right.size) / 2);
 }
 
 function calculateKeywordSimilarity(left, right) {
-  const titleSimilarity = jaccard(tokenize(left.title), tokenize(right.title));
-  const descriptionSimilarity = jaccard(tokenize(left.description), tokenize(right.description));
-  const parts = [];
-  if (titleSimilarity !== null) parts.push([titleSimilarity, 0.3]);
-  if (descriptionSimilarity !== null) parts.push([descriptionSimilarity, 0.7]);
-  if (!parts.length) return 0;
-  const weight = parts.reduce((total, [, partWeight]) => total + partWeight, 0);
-  return Math.round((parts.reduce((total, [score, partWeight]) => total + score * partWeight, 0) / weight) * 100);
+  const titleSimilarity = averageOverlap(tokenize(left.title), tokenize(right.title));
+  const descriptionSimilarity = averageOverlap(tokenize(left.description), tokenize(right.description));
+  const score = Math.round(Math.max(titleSimilarity || 0, descriptionSimilarity || 0) * 100);
+  return hasSharedAcademicDifficultyTopic(left, right)
+    ? Math.max(score, MATCH_THRESHOLD_PERCENT)
+    : score;
+}
+
+function hasSharedAcademicDifficultyTopic(left, right) {
+  const leftText = `${left.title || ''} ${left.description || ''}`.toLowerCase();
+  const rightText = `${right.title || ''} ${right.description || ''}`.toLowerCase();
+  const hasAcademicContext = (value) => [...ACADEMIC_CONTEXT_WORDS]
+    .some((word) => new RegExp(`\\b${word}\\b`).test(value));
+  const hasDifficulty = (value) => [...DIFFICULTY_WORDS]
+    .some((word) => new RegExp(`\\b${word}\\b`).test(value))
+    || /\b(?:does not|doesn't|is not|isn't|aren't|are not)\s+(?:make|making)\s+sense\b/.test(value);
+
+  if (!hasAcademicContext(leftText) || !hasAcademicContext(rightText)
+    || !hasDifficulty(leftText) || !hasDifficulty(rightText)) return false;
+
+  const leftTitleTokens = tokenize(left.title);
+  const rightTitleTokens = tokenize(right.title);
+  for (const word of leftTitleTokens) {
+    if (rightTitleTokens.has(word) && !ACADEMIC_CONTEXT_WORDS.has(word) && !DIFFICULTY_WORDS.has(word)) {
+      return true;
+    }
+  }
+  return false;
 }
 
 function isPotentialMatch(left, right, similarity) {
-  const descriptionSimilarity = jaccard(tokenize(left.description), tokenize(right.description));
-  return similarity >= MATCH_THRESHOLD_PERCENT
-    && descriptionSimilarity !== null
-    && descriptionSimilarity * 100 >= DESCRIPTION_SIMILARITY_MIN_PERCENT;
+  return similarity >= MATCH_THRESHOLD_PERCENT || hasSharedAcademicDifficultyTopic(left, right);
 }
 
 async function refreshKeywordMatches(recordId, db = pool) {
@@ -121,7 +171,6 @@ async function refreshAllKeywordMatches(db = pool) {
 
 module.exports = {
   MATCH_THRESHOLD_PERCENT,
-  DESCRIPTION_SIMILARITY_MIN_PERCENT,
   calculateKeywordSimilarity,
   refreshKeywordMatches,
   refreshAllKeywordMatches,

@@ -184,8 +184,9 @@ async function submitEvaluation({ userId, teacherId, ratings, comment }) {
       throw new EvaluationError(400, 'Every evaluation criterion must be rated exactly once');
     }
 
+    let submission;
     try {
-      const submission = await client.query(
+      submission = await client.query(
         'INSERT INTO evaluation_submissions (user_id, teacher_id, cycle) VALUES ($1, $2, $3) RETURNING submitted_at',
         [userId, teacher.rows[0].id, cycle],
       );

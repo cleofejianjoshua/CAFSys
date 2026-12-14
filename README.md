@@ -1,153 +1,184 @@
-# CAFSys API contract
+# CAFSys
 
-Requests use the `/api` prefix; the same routes are also available without it.
-Protected routes use `Authorization: Bearer <token>`.
+CAFSys (CCS Anonymous Feedback System) is a web application for students and
+administrators in the College of Computer Studies. Students can submit
+confidential feedback, follow concerns raised by the college, vote on concerns,
+receive updates, and submit teacher evaluations. Administrators review reports,
+combine related reports into public concerns, and post responses and status
+updates.
 
-## Registration
+> **Privacy note:** feedback reports are confidential, not anonymous. A report
+> is linked to the authenticated student in the database. The public concern
+> feed and administrator report summaries do not expose the submitter's identity.
 
-`POST /api/auth/register` accepts JSON:
+## How the system works
 
-```json
-{"email":"student@adnu.edu.ph","password":"correct-horse-battery","studentId":"2024-12345","program":"BS Computer Science","yearLevel":2}
+The system has a React web client and an Express API backed by PostgreSQL. The
+client and API are maintained in separate repositories:
+
+- **This repository** contains the API, database migrations, and operational
+  scripts.
+- **CAFSys-frontend** contains the Vite and React client for student and
+  administrator pages.
+
+The main feedback workflow has two stages:
+
+1. A student signs in and submits a report with a category, title, description,
+   and optional attachments. The report is visible to administrators for review.
+2. An administrator reviews reports, uses keyword similarity matches to find
+   related submissions, and promotes one or more reports into a concern. A
+   concern is the item students can browse and vote on. Administrators can post
+   responses, change its status, and attach supporting files.
+
+The supported concern statuses are `Pending`, `Ongoing`, `Resolved`, and
+`Overdue`. Normal transitions are `Pending` → `Ongoing` → `Resolved`; overdue
+concerns can return to `Ongoing` or move to `Resolved`. Resolved concerns are
+terminal.
+
+Students can also submit teacher evaluations against the available evaluation
+criteria. Administrators can manage teachers and review evaluation summaries.
+Notifications keep students informed about concern updates and alert
+administrators to new reports.
+
+## Project layout
+
+```text
+backend/
+  app.js                 Express app, API mounting, CORS, and health check
+  server.js              Local HTTP server entry point
+  config/                PostgreSQL connection pool
+  routes/                API route definitions and role checks
+  controllers/           HTTP request and response handling
+  services/              Database operations and application workflows
+  middleware/            Authentication and attachment upload handling
+  validators/            Request validation
+  migrations/            Ordered PostgreSQL schema migrations
+  scripts/               Migration, roster, and maintenance commands
 ```
 
-Validation: email must end in `@adnu.edu.ph`; password is at least 8
-characters; studentId is unique, 2–32 characters, and uses only letters,
-numbers, or hyphens; program is required and at most 100 characters; yearLevel
-is an integer from 1 through 8. Invalid input is `400`; duplicate email or
-student ID is `409`.
+## Run locally
 
-The `201` response is `{"user":{"id":42,"email":"student@adnu.edu.ph","role":"student","studentId":"2024-12345","program":"BS Computer Science","yearLevel":2,"created_at":"2026-11-30T00:00:00.000Z"}}`.
-Login returns `200` with `{"token":"<jwt>","user":{...}}` using the same
-user fields.
+### Requirements
 
-## Reports and concern detail
+- Node.js and npm
+- PostgreSQL, either local or hosted (for example, Supabase Database)
+- The separate `CAFSys-frontend` repository to run the web UI
 
-`POST /api/feedback` requires a student token and creates a report. It is
-confidential, not anonymous: the authenticated student is stored in
-`concern_submissions`, while student identity is excluded from public
-responses. Reports are not public concerns until an administrator promotes one
-or more reports. It accepts
-`multipart/form-data` with required `category`, `title`, and
-`description`, plus optional `attachments` files. Category is 1–50
-characters, title 5–150, description 20–5000, and each file is at most 5 MB.
-Attachment files are stored in a private Supabase Storage bucket; the database
-keeps their metadata and object paths. Configure `SUPABASE_URL`,
-`SUPABASE_SECRET_KEY` (or `SUPABASE_SERVICE_ROLE_KEY`), and
-`SUPABASE_STORAGE_BUCKET` in the backend environment. Create the bucket in
-Supabase Storage with a 5 MB file limit and allow JPEG, PNG, GIF, WebP, and PDF.
-Keep the secret key on the backend only. When Storage is configured, newly
-uploaded files are copied there and downloaded through the authenticated CAFSys
-API. Without Storage configuration, local development continues to use disk;
-uploads on Vercel require Supabase Storage.
-The `201` response is:
+### 1. Configure and start the API
 
-```json
-{"report":{"id":42,"category":"Facilities","title":"Broken projector","description":"The projector in room 204 has not worked this week.","status":"Pending","created_at":"2026-11-30T00:00:00.000Z"},"attachments":[{"name":"photo.jpg","mime_type":"image/jpeg","size_bytes":18432}]}
+From this repository, install dependencies and create a backend environment
+file from the example:
+
+```powershell
+cd backend
+npm install
+Copy-Item .env.example .env
 ```
 
-`GET /api/concerns/:id` requires a student token and returns `200`, or
-`400`/ `404` for an invalid or missing concern:
+Edit `backend/.env` and set `JWT_SECRET` and the PostgreSQL connection values.
+Use either `DATABASE_URL` for a hosted connection or the `DB_HOST`, `DB_PORT`,
+`DB_NAME`, `DB_USER`, and `DB_PASSWORD` values for a local PostgreSQL instance.
+The database must exist before applying migrations.
 
-```json
-{"concern":{"id":42,"category":"Facilities","title":"Broken projector","description":"The projector in room 204 has not worked this week.","status":"Ongoing","created_at":"2026-11-30T00:00:00.000Z","updated_at":"2026-11-30T01:00:00.000Z","upvotes":8,"downvotes":1,"total_votes":9,"vote_totals":{"upvotes":8,"downvotes":1,"total":9},"current_user_vote":"upvote"},"attachments":[{"id":7,"original_name":"photo.jpg","mime_type":"image/jpeg","size_bytes":18432,"created_at":"2026-11-30T00:00:00.000Z"}],"responses":[{"id":3,"response_text":"A replacement was ordered.","previous_status":"Pending","new_status":"Ongoing","created_at":"2026-11-30T01:00:00.000Z"}]}
+Apply the schema and start the API:
+
+```powershell
+npm run migrate
+npm run dev
 ```
 
-## Voting
+The API listens on `http://localhost:5000` by default. Check that it can reach
+the database at `http://localhost:5000/health`.
 
-All vote routes require a student token. `PUT /api/concerns/:id/vote` accepts
-`{"vote":"upvote"}` or `{"vote":"downvote"}`, creates or replaces the
-student's one vote, and returns `200`:
+### 2. Configure and start the web client
 
-```json
-{"vote":{"upvotes":9,"downvotes":1,"total":10,"current_user_vote":"upvote"}}
+In a separate terminal, from the cloned CAFSys-frontend repository:
+
+```powershell
+cd frontend
+npm install
+Copy-Item .env.example .env
+npm run dev
 ```
 
-`GET /api/concerns/:id/vote` returns the same shape and retrieves the current
-user's vote. `DELETE /api/concerns/:id/vote` removes it and returns the same
-shape with `current_user_vote:null`. Invalid IDs or vote values return
-`400`; a missing concern returns `404`.
+The example client configuration points to `http://localhost:5000/api`. Vite
+prints the local client URL when it starts (typically
+`http://localhost:5173`). Set `VITE_API_BASE_URL` in the frontend environment
+file if the API runs elsewhere. If you change the client origin, add it to the
+backend's comma-separated `CORS_ORIGINS` setting.
 
-## Notifications
+For a production client build, run `npm run build` in the frontend directory.
+The backend can be started with `npm start` from `backend`.
 
-`GET /api/notifications` and `PATCH /api/notifications/mark-read` are
-available to students and admins. Students receive concern status and admin
-response updates. Admins receive a notification when a student submits a
-report (`type: "new_report"`). Every notification contains `id`,
-`concern_id`, `message`, `type`, `is_read`, and `created_at`.
-The list shape is `{"notifications":[],"unreadCount":1,"pagination":{"page":1,"limit":20,"total":1,"totalPages":1}}`.
-`PATCH /api/notifications/mark-read` accepts `{"all":true}` or
-`{"ids":[11,12]}` and returns `{"updated":1,"unreadCount":0}`.
-Apply the notification type migration with `cd backend && npm run migrate`.
+## Configuration
 
-## Admin concerns
+The complete backend and frontend examples are in `backend/.env.example` in
+this repository and `frontend/.env.example` in the `CAFSys-frontend` repository.
 
-These routes require an admin token: `GET /api/admin/concerns`,
-`GET /api/admin/concerns/:id`, `POST /api/admin/concerns`, and
-`POST /api/admin/concerns/:id/response`. The detail response is
-`{"concern":{...},"attachments":[],"allowedStatuses":[],"responses":[]}`.
-Attachment objects are `{id, original_name, mime_type, size_bytes}`.
+| Setting | Purpose |
+| --- | --- |
+| `JWT_SECRET` | Signs and verifies bearer access tokens. Required. |
+| `DATABASE_URL` | Hosted PostgreSQL connection string. When absent, the backend uses the `DB_*` local connection settings. |
+| `DB_SSL_REJECT_UNAUTHORIZED` | Controls certificate validation for hosted PostgreSQL TLS connections. |
+| `CORS_ORIGINS` | Comma-separated list of allowed web client origins. |
+| `SUPABASE_URL`, `SUPABASE_SECRET_KEY`, `SUPABASE_STORAGE_BUCKET` | Optional persistent private storage for uploaded files. Keep the secret key on the server. |
+| `VITE_API_BASE_URL` | API base URL used by the web client; defaults to `http://localhost:5000/api`. |
+| `GOOGLE_CLASSROOM_COURSE_ID`, `GOOGLE_CLASSROOM_ACCESS_TOKEN` | Optional inputs for synchronizing the allowed student email roster. |
 
-`POST /api/admin/concerns/:id/response` accepts `multipart/form-data` with a
-required `response` text field and optional `attachments` files. Attachments
-must be JPEG, PNG, GIF, WebP, or PDF, up to 5 files and 5 MB each. The `201`
-response includes the response record and saved attachment metadata. Response
-history objects are
-`{id,response_text,previous_status,new_status,created_at,attachments}`. An
-attachment can be downloaded by an admin or a student viewing the concern at
-`/api/admin/concerns/:id/responses/:responseId/attachments/:attachmentId` or
-`/api/concerns/:id/responses/:responseId/attachments/:attachmentId`.
+When Supabase Storage is configured, uploaded attachments are stored in a
+private bucket and downloaded through authenticated API routes. For local
+development without Storage, files use local disk. Hosted deployments such as
+Vercel need persistent storage configured for uploads.
 
-Status changes use `PATCH /api/admin/concerns/:id/status` with
-`{"status":"Ongoing","response":"Optional accompanying note"}`. Allowed
-transitions are `Pending → Ongoing`, `Ongoing → Resolved`, and
-`Overdue → Ongoing|Resolved`; Resolved is terminal. Success is `200`.
-Malformed input is `400`, non-admin access is `403`, missing concern is
-`404`, and disallowed transitions are `409`.
+## API overview
 
-`POST /api/admin/concerns` creates a concern from one or more reports. It
-requires `{"reportIds":[42,43]}` and accepts optional `category`, `title`, and
-`description` fields for the administrator's summary. Missing summary fields
-are copied from the first report. The response is `201` with the new `concern`
-and its linked `reports`. A report can only be promoted once.
+API routes are available under `/api`. The same routes are also mounted without
+the `/api` prefix. Protected requests use
+`Authorization: Bearer <token>`.
 
-## Reports
+| Area | Routes | Purpose |
+| --- | --- | --- |
+| Authentication | `/api/auth` | Register, log in/out, and retrieve the current account. |
+| Student reports | `POST /api/feedback` | Submit confidential feedback with optional attachments. |
+| Student concerns | `/api/concerns` | Browse concerns, view detail and responses, download attachments, and vote. |
+| Notifications | `/api/notifications` | List notifications and mark them as read. |
+| Teacher evaluations | `/api/evaluations` | List teachers and criteria, then submit an evaluation. |
+| Administrator | `/api/admin` | Dashboard, reports, concern promotion and management, CSV export, teacher management, and evaluation review. |
+| Health | `GET /health` | Check API availability and database connectivity. |
 
-`GET /api/admin/reports` returns unpromoted student reports with
-`id, category, title, description, submission_description, status, created_at,
-upvotes, downvotes, total_votes, vote_breakdown, matched_reports,
-matching_report_ids, matching_concern_ids,` and `attachments`. Each attachment
-includes `id, original_name, mime_type, size_bytes`. Admins can download an
-attachment with `GET /api/admin/reports/:id/attachments/:attachmentId`, where
-`:id` is the report's public ID or numeric database ID. Reports are concern
-<<<<<<< HEAD
-records. Keyword similarity matches are stored in `report_keyword_matches`;
-matching IDs include their score, such as `C-00000 (67%)` and
-`R-00001 (88%)`. Reports match when either their title or description similarity reaches 20%;
-`matched_reports` counts other reports meeting that threshold.
-=======
-records. Keyword similarity matches between reports are stored in
-`report_keyword_matches`; `matching_report_ids` includes each report's score,
-such as `R-00001 (88%)`. Matching normalizes common plural forms and filters
-generic filler words before comparing report text. `matching_concern_ids` lists
-the public IDs of concerns that explicitly include the report, without a
-similarity score.
-`matched_reports` counts other reports scoring above 50%.
-After changing the matching rules, recompute existing match records with
-`cd backend && npm run refresh-keyword-matches`.
->>>>>>> 79a2e3e4c08c8eb700690a098cc6a746cf9fdcaa
+Student and administrator routes require bearer tokens with the appropriate
+role. Registration validates student email addresses against the
+`@adnu.edu.ph` domain. For request fields, response examples, validation rules,
+and individual route behavior, see the route definitions in `backend/routes/`
+and their controllers and validators.
 
-`DELETE /api/admin/reports/:id` permanently deletes a report by its public ID
-or numeric database ID. It removes the report's linked database records and
-attachments. The endpoint requires an admin token and returns `404` when the
-ID does not identify a report.
+## Database and maintenance commands
 
-```json
-{"id":42,"public_id":"R-00042","category":"Facilities","title":"Broken projector","description":"The projector in room 204 has not worked this week.","submission_description":"The projector in room 204 has not worked this week.","status":"Pending","created_at":"2026-11-30T00:00:00.000Z","upvotes":8,"downvotes":1,"total_votes":9,"vote_breakdown":{"upvotes":8,"downvotes":1,"total":9},"matched_reports":1,"matching_report_ids":["R-00041 (88%)"],"matching_concern_ids":["C-00000"]}
+Migrations in `backend/migrations/` are applied in filename order by the
+migration script. After migrations, it refreshes existing report keyword
+matches.
+
+```powershell
+cd backend
+npm run migrate
+npm run refresh-keyword-matches
+npm run sync-roster
 ```
 
-## Status names
+`sync-roster` requires a Google Classroom course ID and access token in the
+backend environment. The repository also includes evaluation maintenance and
+data reset scripts; review their source before using them because they modify
+or delete database data.
 
-The API and frontend use exactly these status values: `Pending`, `Ongoing`,
-`Resolved`, and `Overdue`. No alternate display status names are part of the
-contract.
+## Development notes
+
+- The API uses Express and the `pg` PostgreSQL client. The client uses React,
+  React Router, Axios, and Vite.
+- The frontend attaches the saved bearer token to API requests. Expired or
+  invalid sessions are cleared and redirected to the login page.
+- Local frontend development leaves page-level authentication guards disabled;
+  production builds enforce the student and administrator role checks in the
+  client, while the API independently enforces authentication and roles.
+- Uploaded report and administrator-response attachments are limited to JPEG,
+  PNG, GIF, WebP, or PDF files, up to 5 MB each.
+- Backend tests can be run with `npm test` from `backend`.

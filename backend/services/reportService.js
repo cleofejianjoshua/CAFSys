@@ -1,4 +1,7 @@
 const pool = require('../config/dbConfig');
+const path = require('path');
+const { uploadDirectory } = require('../middleware/concernUpload');
+const { removeUploadedFiles } = require('./attachmentStorageService');
 const { MATCHED_COUNT_COLUMN, reportMatchesJoinSql } = require('./reportMatchesService');
 
 function getReportTimeZone() {
@@ -141,6 +144,52 @@ async function getReportById(reportId) {
   return result.rowCount ? result.rows[0] : null;
 }
 
+async function deleteReport(reportId) {
+  const client = await pool.connect();
+  let report;
+  let attachments = [];
+  try {
+    await client.query('BEGIN');
+    const result = await client.query(
+      `SELECT id, public_id FROM concerns
+       WHERE record_type = 'report'
+         AND (public_id = $1 OR id::text = $1)
+       FOR UPDATE`,
+      [String(reportId)],
+    );
+    if (!result.rowCount) {
+      await client.query('ROLLBACK');
+      return null;
+    }
+
+    report = result.rows[0];
+    const attachmentResult = await client.query(
+      'SELECT stored_name FROM concern_attachments WHERE concern_id = $1',
+      [report.id],
+    );
+    attachments = attachmentResult.rows.map(({ stored_name }) => ({
+      storagePath: stored_name,
+      ...(!stored_name.startsWith('attachments/')
+        ? { path: path.join(uploadDirectory, path.basename(stored_name)) }
+        : {}),
+    }));
+
+    await client.query(
+      "DELETE FROM concerns WHERE id = $1 AND record_type = 'report'",
+      [report.id],
+    );
+    await client.query('COMMIT');
+  } catch (error) {
+    await client.query('ROLLBACK');
+    throw error;
+  } finally {
+    client.release();
+  }
+
+  await removeUploadedFiles(attachments);
+  return report;
+}
+
 async function getReportBatch(filters, afterId, batchSize) {
   const { whereSql, values } = buildReportFilters(filters);
   let keysetSql = '';
@@ -172,4 +221,4 @@ async function getReportBatch(filters, afterId, batchSize) {
   return result.rows;
 }
 
-module.exports = { getReports, getReportById, getReportBatch, buildReportFilters, getReportTimeZone };
+module.exports = { getReports, getReportById, deleteReport, getReportBatch, buildReportFilters, getReportTimeZone };

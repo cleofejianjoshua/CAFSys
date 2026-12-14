@@ -137,6 +137,11 @@ After changing the matching rules, recompute existing match records with
 `cd backend && npm run refresh-keyword-matches`.
 >>>>>>> 79a2e3e4c08c8eb700690a098cc6a746cf9fdcaa
 
+`DELETE /api/admin/reports/:id` permanently deletes a report by its public ID
+or numeric database ID. It removes the report's linked database records and
+attachments. The endpoint requires an admin token and returns `404` when the
+ID does not identify a report.
+
 ```json
 {"id":42,"public_id":"R-00042","category":"Facilities","title":"Broken projector","description":"The projector in room 204 has not worked this week.","submission_description":"The projector in room 204 has not worked this week.","status":"Pending","created_at":"2026-11-30T00:00:00.000Z","upvotes":8,"downvotes":1,"total_votes":9,"vote_breakdown":{"upvotes":8,"downvotes":1,"total":9},"matched_reports":1,"matching_report_ids":["R-00041 (88%)"],"matching_concern_ids":["C-00000"]}
 ```

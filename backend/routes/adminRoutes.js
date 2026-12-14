@@ -13,7 +13,7 @@ const {
   listConcerns,
 } = require('../controllers/concernController');
 const { createConcern } = require('../controllers/reportPromotionController');
-const { listReports, showReport, exportReportsCsv } = require('../controllers/reportController');
+const { listReports, showReport, removeReport, exportReportsCsv } = require('../controllers/reportController');
 const {
   addTeacher,
   listAdminTeacherEvaluations,
@@ -39,6 +39,7 @@ router.patch('/concerns/:id/status', changeStatus);
 
 router.get('/reports', listReports);
 router.get('/reports/export-csv', exportReportsCsv);
+router.delete('/reports/:id', removeReport);
 router.get('/reports/:id', showReport);
 router.get('/reports/:id/attachments/:attachmentId', downloadAdminAttachment);
 
